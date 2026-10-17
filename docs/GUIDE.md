@@ -62,4 +62,7 @@ text shows its start with a "more" toggle.
   the servers", "schedule status", "publish my resume" and the like.
   Setup, auth and `quit` stay terminal-only.
 - `qm doctor` checks the setup when something's off.
+- If Claude's login lapses (about monthly), the bot DMs you the fix. To stop
+  it recurring, run `claude setup-token` and put the token in `.env` as
+  `CLAUDE_CODE_OAUTH_TOKEN` (it lasts a year), then `qm restart`.
 - `qm help` lists every command.

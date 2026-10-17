@@ -17,7 +17,7 @@ import sys
 from pathlib import Path
 
 from . import db
-from .agent import MCP_SERVERS
+from .agent import MCP_SERVERS, auth
 from .config import load_settings, REPO_ROOT
 from .knowledge import mutes
 
@@ -139,7 +139,9 @@ def cmd_doctor(args: argparse.Namespace) -> int:
             print(f"[{OK}] claude cli  {claude}")
 
     creds = Path.home() / ".claude" / ".credentials.json"
-    if creds.exists():
+    if os.environ.get(auth.TOKEN_VAR):
+        print(f"[{OK}] auth        subscription via {auth.describe()}")
+    elif creds.exists():
         import json
 
         try:
@@ -147,12 +149,18 @@ def cmd_doctor(args: argparse.Namespace) -> int:
             sub = (data.get("claudeAiOauth") or {}).get("subscriptionType")
             if sub:
                 print(f"[{OK}] auth        subscription ({sub}) - not billed per token")
+                print(f"              uses {auth.describe()}")
             else:
                 print(f"[{WARN}] auth        credentials present but no subscription found")
         except Exception:
             print(f"[{WARN}] auth        credentials file unreadable")
     else:
         print(f"[{WARN}] auth        no ~/.claude/.credentials.json - run 'claude' once to log in")
+        problems += 1
+    lapse = auth.lapsed()
+    if lapse:
+        print(f"[{FAIL}] login       model calls failing since {lapse.get('at')}: {lapse.get('error', '')[:120]}")
+        print(f"              {auth.FIX}")
         problems += 1
 
     secrets = [

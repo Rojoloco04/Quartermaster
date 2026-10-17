@@ -203,6 +203,7 @@ class Quartermaster(discord.Client):
         offered: set[int] = set()
         while True:
             await self._deliver_held()
+            await self._tell_login_lapsed()
             try:
                 night = held.quiet(self.settings)
                 with db.session(self.settings.db_path) as conn:
@@ -231,6 +232,23 @@ class Quartermaster(discord.Client):
                 log.info("delivered the held %s DM (held at %s)", item.get("what"), item.get("held_at"))
         except Exception:  # noqa: BLE001 - a bad poll must not end the loop
             log.exception("delivering held DMs failed")
+
+    async def _tell_login_lapsed(self) -> None:
+        """DM the fix once when a turn the owner didn't see (a night job,
+        friends' chat) failed on Claude's login (``agent.auth``). By day only:
+        a 3am failure is told at ``digest.hour``."""
+        from ..agent import auth
+
+        try:
+            state = auth.lapsed()
+            if not state or state.get("told") or held.quiet(self.settings):
+                return
+            owner = await self.fetch_user(self.settings.discord_owner_id)
+            await owner.send(f"⚠️ {auth.FIX}\n-# First failed {state.get('at', '?')}.")
+            auth.mark_told()
+            log.info("told the owner Claude's login lapsed (failed since %s)", state.get("at"))
+        except Exception:  # noqa: BLE001 - a bad poll must not end the loop
+            log.exception("telling the owner about the lapsed login failed")
 
     async def _ask_approval(self, row) -> None:
         from ..knowledge import notion_writes

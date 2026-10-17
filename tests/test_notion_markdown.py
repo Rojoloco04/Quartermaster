@@ -72,3 +72,32 @@ def test_metadata_strings_do_not_trigger_a_false_alarm():
 def test_tolerates_a_nested_object_shape():
     response = {"object": "page_markdown", "markdown": {"content": "nested body"}}
     assert extract_markdown(response) == "nested body"
+
+
+def _sent_bodies(monkeypatch):
+    from quartermaster.integrations.notion import NotionClient
+
+    sent = []
+    client = NotionClient("token")
+    monkeypatch.setattr(client, "_request", lambda method, path, **kw: sent.append((method, path, kw["json"])) or {})
+    return client, sent
+
+
+def test_replace_sends_its_markdown_inside_an_object(monkeypatch):
+    # Sending replace_content as a bare string got a 400 from Notion
+    # ("body.replace_content should be an object") when a confirmed tidy was applied.
+    client, sent = _sent_bodies(monkeypatch)
+    client.replace_markdown("page-id", "# New\n\nbody")
+    assert sent == [("PATCH", "/pages/page-id/markdown", {
+        "type": "replace_content",
+        "replace_content": {"new_str": "# New\n\nbody", "allow_deleting_content": True},
+    })]
+
+
+def test_append_inserts_at_the_end(monkeypatch):
+    client, sent = _sent_bodies(monkeypatch)
+    client.append_markdown("page-id", "more")
+    assert sent[0][2] == {
+        "type": "insert_content",
+        "insert_content": {"content": "more", "position": {"type": "end"}},
+    }

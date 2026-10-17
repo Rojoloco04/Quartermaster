@@ -26,7 +26,7 @@ from claude_agent_sdk import (
     UserMessage,
 )
 
-from . import lessons, tone
+from . import auth, lessons, tone
 from .guard import _guard
 from .profiles import NEVER_OVER_CHAT, Profile
 
@@ -251,6 +251,8 @@ async def ask(
                         structured = candidate
                     if message.subtype != "success":
                         error = _explain(message.subtype)
+                    if getattr(message, "is_error", False) and auth.is_auth_error(str(getattr(message, "result", "") or "")):
+                        error = auth.FIX
 
     try:
         await asyncio.wait_for(_drain(), timeout=profile.timeout_seconds)
@@ -271,8 +273,17 @@ async def ask(
         raise
     except Exception as exc:  # noqa: BLE001 - surfaces must report, not crash
         log.exception("[%s] agent query failed (profile=%s)", turn_id, profile.name)
+        if auth.is_auth_error(str(exc)):
+            # The owner's own turns show them the error; anything else (the
+            # night jobs, friends' chat) leaves it to the bot to DM once.
+            auth.record(str(exc), told=profile.name == "owner")
+            return Reply(text="".join(chunks).strip(), error=auth.FIX)
         return Reply(text="".join(chunks).strip(), error=f"{type(exc).__name__}: {exc}")
 
+    if error == auth.FIX:
+        auth.record("the CLI reported a failed login", told=profile.name == "owner")
+    elif error is None:
+        auth.clear()
     log.info(
         "[%s] turn done: ok=%s cost=$%s session=%s",
         turn_id, error is None, f"{cost:.4f}" if cost is not None else "?", session_id,

@@ -11,7 +11,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from ..agent import transcript_dir
+from ..agent import auth, transcript_dir
 from ..config import Settings
 from ..knowledge import mutes
 from ..ops import schedule
@@ -154,6 +154,16 @@ def message_html(m: dict) -> str:
             f"{clip(m['text'], 300, f'<pre>{_e(m["text"])}</pre>')}</div>")
 
 
+def login_line() -> str:
+    """A red line while model calls fail on Claude's login (``agent.auth``)."""
+    lapse = auth.lapsed()
+    if not lapse:
+        return ""
+    return (f"<p class='bad'><strong>Claude login lapsed</strong> <span class='muted'>failing since "
+            f"{time_html(lapse.get('at', ''))}: run <code>claude</code> then <code>/login</code>, "
+            f"or set <code>{auth.TOKEN_VAR}</code></span></p>")
+
+
 def job_result(code: str) -> str:
     """Task Scheduler's last result: 0 is "ok", anything else is a failure code."""
     if code in ("0", ""):
@@ -191,7 +201,7 @@ def dashboard(settings: Settings) -> str:
 <div class="grid2">
 <section id="bot" data-live><h2>Bot</h2><p class="{'ok' if running else 'bad'}"><strong>{'Running' if running else 'Not running'}</strong>
 <span class="muted"> {_e(detail)}</span></p>
-<p class="muted">{service_line(service)}</p>
+<p class="muted">{service_line(service)}</p>{login_line()}
 <p class="muted">Log: {_e(settings.log_path)}<br>Session: {_e(session_id or '-')}
 (<code>claude --continue</code> in the vault resumes it)</p></section>
 <section id="jobs" data-live><h2>Scheduled jobs</h2><table><tr><th>Task</th><th>Last run</th><th>Result</th><th>Next</th></tr>{tasks}</table></section>

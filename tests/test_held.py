@@ -82,3 +82,21 @@ def test_tidy_proposals_wait_for_morning_but_the_owners_dont():
     assert not discord_bot.offer_now({"source": "tidy"}, night=True)
     assert discord_bot.offer_now({"source": "tidy"}, night=False)
     assert discord_bot.offer_now({"source": "agent"}, night=True)
+
+
+def test_a_lapsed_login_is_dmd_once_and_only_by_day(settings, monkeypatch):
+    from quartermaster.agent import auth
+
+    auth.record("Failed to authenticate: OAuth session expired", told=False)
+    bot = discord_bot.Quartermaster(settings)
+    owner = Owner()
+    monkeypatch.setattr(bot, "fetch_user", lambda uid: asyncio.sleep(0, owner))
+
+    monkeypatch.setattr(held, "quiet", lambda s, now=None: True)
+    asyncio.run(bot._tell_login_lapsed())
+    assert owner.sent == []  # 3am: waits for the morning
+
+    monkeypatch.setattr(held, "quiet", lambda s, now=None: False)
+    asyncio.run(bot._tell_login_lapsed())
+    asyncio.run(bot._tell_login_lapsed())
+    assert len(owner.sent) == 1 and "claude setup-token" in owner.sent[0]

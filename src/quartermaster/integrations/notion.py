@@ -136,9 +136,12 @@ class NotionClient:
 
     def replace_markdown(self, page_id: str, markdown: str) -> None:
         """Overwrite a page's content. Only ever called after the owner has
-        approved it in Discord, and after the old content is backed up."""
+        approved it in Discord, and after the old content is backed up.
+        ``allow_deleting_content``: a replace removes the old text by design,
+        and Notion refuses to without it."""
         self._request("PATCH", f"/pages/{page_id}/markdown", json={
-            "type": "replace_content", "replace_content": markdown,
+            "type": "replace_content",
+            "replace_content": {"new_str": markdown, "allow_deleting_content": True},
         })
 
     def append_markdown(self, page_id: str, markdown: str) -> None:

@@ -149,7 +149,8 @@ src/quartermaster/
 │   ├── profiles.py      Profile and each profile (owner, public, parser, digest, tidy, reconcile)
 │   ├── guard.py         check_tool: the PreToolUse hook (allow-list, path confinement)
 │   ├── turn.py          ask(): options, model choice, one streamed turn (logs as quartermaster.agent)
-│   └── lessons.py       facts/lessons.md: corrections, read into every owner turn and digest
+│   ├── lessons.py       facts/lessons.md: corrections, read into every owner turn and digest
+│   └── auth.py          a lapsed Claude login: recorded, shown, DM'd once
 ├── knowledge/           what the agent knows, kept true
 │   ├── notion_sync.py   one-way Notion pull (notion_clean.py strips Notion's XML/expiring URLs)
 │   ├── notion_writes.py proposed Notion edits, applied after a Confirm in Discord
@@ -811,7 +812,15 @@ outside both repos.
 - **The SDK refuses `.cmd` shims on Windows.** Use the native `claude.exe`
   (`QM_CLAUDE_CLI`); `qm doctor` rejects the npm shim and the VSCode copy.
 - **Auth is a Pro subscription**, so failure mode is rate limiting / spend cap,
-  not a bill.
+  not a bill, or a lapsed login. The `/login` session lasts about a month; when
+  it lapsed (2026-10-15) every model call failed for three nights while
+  `qm doctor` said all good. `CLAUDE_CODE_OAUTH_TOKEN` in `.env` (a one-year
+  token from `claude setup-token`, which the CLI prefers over `/login`) avoids
+  it. `agent/auth.py`: a turn failing on the login writes `claude-auth.json`
+  beside the log (its reply says how to fix it), the next good turn removes it,
+  `qm doctor` and the dashboard show it red, and the bot DMs the fix once per
+  lapse unless the owner's own turn already showed it (by day; a 3am failure
+  waits for `digest.hour`).
 - **Python 3.14**, venv at `.venv`. Windows consoles are cp1252: `cli.main`
   reconfigures stdout/stderr to UTF-8.
 - **Two privileged Discord intents**: Message Content and Server Members. Without
