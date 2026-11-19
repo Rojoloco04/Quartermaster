@@ -1,6 +1,6 @@
 """``qm web``: a local dashboard for seeing what Quartermaster is doing.
 
-Bot status, scheduled jobs, recent agent turns, the live shared conversation
+What needs the owner, the next and last 30 days (``overview``), bot status, scheduled jobs, recent agent turns, the live shared conversation
 (Discord and terminal), a tailing log, digests, mutes, the vault drawn as a graph
 (/brain), the user guide, and /settings: every preference, the agent's
 instructions, facts, lessons, mutes and the dev queue, viewable and editable.

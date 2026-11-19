@@ -50,7 +50,9 @@ the resume (logos, blurbs, tags, skill levels) is in `resume/site.toml`.
 
 ## Settings and status
 
-`qm web` (http://127.0.0.1:8766) shows whether everything is running, the log,
+`qm web` (http://127.0.0.1:8766) opens on one line saying whether anything needs
+you, the next 30 days (plans, shows, on-sales) as calendar weeks, and the last
+30 days in numbers. Below that: whether everything is running, the log,
 past digests, a graph of what it knows (**Brain**), and **Settings**, where every
 preference and note is editable. Pages update themselves every 15 seconds; long
 text shows its start with a "more" toggle.

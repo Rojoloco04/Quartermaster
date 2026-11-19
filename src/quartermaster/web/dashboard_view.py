@@ -1,6 +1,7 @@
-"""The dashboard (``/``): bot status from its heartbeat, scheduled jobs, recent
-agent turns parsed from the log, the shared conversation, the log tail,
-digests and mutes. Read-only.
+"""The dashboard (``/``): one sentence on whether anything needs the owner, the
+next 30 days, the last 30 in numbers (``overview``), then bot status from its
+heartbeat, scheduled jobs, recent agent turns parsed from the log, the shared
+conversation, the log tail, digests and mutes. Read-only.
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ from ..agent import auth, transcript_dir
 from ..config import Settings
 from ..knowledge import mutes
 from ..ops import schedule
+from . import overview
 from .layout import _e, clip, LOG_JS, page, time_html
 
 
@@ -197,7 +199,13 @@ def dashboard(settings: Settings) -> str:
     digests = sorted(settings.digests_dir.glob("*.md"), reverse=True)[:10] if settings.digests_dir.exists() else []
     muted = mutes.load(settings.muted_file)
 
+    status = overview.status_section(settings, bot_running=running, tasks=info,
+                                     service_name=schedule.SERVICE_TASK, login_lapsed=bool(auth.lapsed()))
+
     return page("Quartermaster", f"""
+<section id="status" data-live>{status}</section>
+<section id="ahead" data-live><h2>Next 30 days</h2>{overview.ahead_section(settings)}</section>
+<section id="recap" data-live><h2>Last 30 days</h2>{overview.recap_html(settings)}</section>
 <div class="grid2">
 <section id="bot" data-live><h2>Bot</h2><p class="{'ok' if running else 'bad'}"><strong>{'Running' if running else 'Not running'}</strong>
 <span class="muted"> {_e(detail)}</span></p>
@@ -213,4 +221,4 @@ def dashboard(settings: Settings) -> str:
 <div class="grid2">
 <section id="digests" data-live><h2>Digests</h2><ul>{''.join(f'<li><a href="/digest/{_e(d.stem)}">{_e(d.stem)}</a></li>' for d in digests) or '<li class="muted">none yet</li>'}</ul></section>
 <section id="muted" data-live><h2>Muted ({len(muted)})</h2><ul>{''.join(f'<li><code>{_e(m.item_id)}</code> <span class="muted">{clip(m.note, 80)}</span></li>' for m in muted) or '<li class="muted">nothing muted</li>'}</ul></section>
-</div>""", LOG_JS)
+</div>""", LOG_JS, overview.AHEAD_CSS)

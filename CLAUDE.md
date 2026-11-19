@@ -171,6 +171,7 @@ src/quartermaster/
 ├── web/                 qm web
 │   ├── app.py           routes, Host check, token gate, CSRF, serve
 │   ├── layout.py        page shell, nav, CSS, escaping, markdown
+│   ├── overview.py      the dashboard's top: needs-you line, next 30 days, last 30 days
 │   ├── dashboard_view.py, chat_view.py, settings_view.py (+ the only file writes), servers_view.py
 │   └── brain.py         the /brain graph of the vault
 ├── resume/              the resume (see "The resume"): resume.tex read in code
@@ -636,8 +637,19 @@ telling me about Tool" silences both its events and its on-sales. There is no
 
 ## Dashboard (`qm web`)
 
-`web/`, Starlette + uvicorn (already present via `mcp`). Read-only:
-bot status (from `bot.heartbeat`, written every 30s by the bot next to the log),
+`web/`, Starlette + uvicorn (already present via `mcp`). Read-only.
+It opens with `web/overview.py`, which asks no model or API: one sentence
+naming what needs the owner, worst first (a lapsed login, the bot down, a job
+whose last run failed, proposals awaiting a Confirm, open conflicts), else "All
+good"; the next 30 days as calendar weeks from the newest archived digest's
+JSON (its calendar, shows and on-sales; kinds told apart by a word and a
+border, not colour alone, after Tufte), so the calendar reaches only as far as
+`digest.calendar_days_ahead`; and the last 30 days in numbers (turns and
+logged model cost with sparklines, picks, reminders and on-sales counted from
+archived digests, `facts/` files changed per the vault's git log, nights
+reconcile edited facts per its backup folders). That recap reads the whole log
+and runs git, so it's cached 10 min. `state.db` is opened read-only there.
+Below it: bot status (from `bot.heartbeat`, written every 30s by the bot next to the log),
 scheduled jobs (`schedule.task_info`; the service task is shown under the bot, not as a job), recent turns parsed from the log, the
 newest shared-session transcript (labelled discord/web vs terminal by its
 `entrypoint`), a polling log tail, digests, mutes, and `docs/GUIDE.md`.

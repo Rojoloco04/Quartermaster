@@ -137,7 +137,7 @@ def test_model_names_and_job_results_read_plainly():
 def test_pages_mark_their_live_sections(settings, monkeypatch):
     monkeypatch.setattr(web.dashboard_view.schedule, "task_info", lambda: [])
     html = web.dashboard(settings)
-    for section in ("bot", "jobs", "turns", "convo", "digests", "muted"):
+    for section in ("status", "ahead", "recap", "bot", "jobs", "turns", "convo", "digests", "muted"):
         assert f'id="{section}" data-live' in html
     assert 'id="log"' in html and 'id="log" data-live' not in html  # the log tails itself
     assert "qmBusy" in html  # the live-refresh script rides on every page
