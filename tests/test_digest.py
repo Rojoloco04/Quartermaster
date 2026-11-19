@@ -3,7 +3,7 @@ back and when, and the rendered message. Ticketmaster, Google and the model
 are faked; state.db is real (a temp file)."""
 
 import json
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
@@ -135,14 +135,12 @@ def test_render_is_skimmable_and_skips_empty_sections():
             {"title": "Dinner at Kasabi", "all_day": False, "start": "18:30", "end": "20:30"}]}]},
         "onsales": {"items": [], "more": 0},
         "events": {"items": [item]},
-        "prices": {"drops": [], "failures": [{"item_name": "Desk", "url": "u"}]},
         "notion": {"stale": []},
     })
     assert text.startswith("## Saturday, October 3\n### 📅 Calendar\n**Today** · Dinner at Kasabi (6:30 pm–8:30 pm)")
     assert "**League of Legends** · LCS Summer Finals — *you follow LCS*" in text
     assert "-# Today – Tomorrow · Gas South Arena, St. Louis · 3 mi · [Sat Oct 3](<https://tm/d1>)" in text
     assert "__Travel__" in text and "On sale soon" not in text and "Notion" not in text
-    assert "-# Couldn't check: Desk" in text
 
 
 def test_nothing_at_all_renders_nothing():
@@ -155,6 +153,11 @@ def test_names_cant_break_the_formatting():
 
 # --- A whole run ---------------------------------------------------------------------
 
+# A run uses the real date and prunes listings 30 days after their show, so
+# its shows are dated from today: fixed dates rotted once they passed.
+SOON = (date.today() + timedelta(days=10)).isoformat()
+LATER = (date.today() + timedelta(days=60)).isoformat()
+
 
 @pytest.fixture
 def settings(tmp_path: Path, monkeypatch) -> Settings:
@@ -163,18 +166,17 @@ def settings(tmp_path: Path, monkeypatch) -> Settings:
     monkeypatch.setattr(digest.taste, "artist_names", lambda s: {"tool", "league of legends"})
     monkeypatch.setattr(digest.taste, "top_artists_text", lambda s: "1. Tool")
     monkeypatch.setattr(digest.google, "calendar_events", lambda *a, **k: [])
-    monkeypatch.setattr(digest.prices, "check_all", lambda s, c: {"drops": [], "failures": []})
     monkeypatch.setattr(digest.stale, "find_stale_pages", lambda s, c: [])
     monkeypatch.setattr("quartermaster.discord_bot.held.quiet", lambda s, now=None: False)  # sent, not held
     return Settings(vault=vault, prefs=_deep_merge(DEFAULTS, {"digest": {"ignore_calendar": ["sam"]}}))
 
 
 def test_a_run_shows_onsales_once_and_events_the_model_picked(settings, monkeypatch):
-    onsale = lst("o1", "TOOL - FEAR INOCULUM", ("Tool",), "2026-12-01", onsale_at="2026-10-10T15:00:00Z")
+    onsale = lst("o1", "TOOL - FEAR INOCULUM", ("Tool",), LATER, onsale_at="2026-10-10T15:00:00Z")
     nobody = lst("o2", "Somebody", ("Somebody",), onsale_at="2026-10-10T15:00:00Z")
     monkeypatch.setattr(digest.ticketmaster, "onsales_between", lambda s, d, n: [onsale, nobody])
     monkeypatch.setattr(digest.ticketmaster, "events_for_bands",
-                        lambda s, n, prefer=None: {"local": [lst("e1"), lst("e2", acts=("Meh",))]})
+                        lambda s, n, prefer=None: {"local": [lst("e1", day=SOON), lst("e2", acts=("Meh",), day=SOON)]})
     asked = []
 
     async def fake_ask(prompt, profile, cli):
@@ -208,7 +210,7 @@ def test_a_run_shows_onsales_once_and_events_the_model_picked(settings, monkeypa
 
 def test_a_failed_pick_keeps_the_events_for_tomorrow(settings, monkeypatch):
     monkeypatch.setattr(digest.ticketmaster, "onsales_between", lambda s, d, n: [])
-    monkeypatch.setattr(digest.ticketmaster, "events_for_bands", lambda s, n, prefer=None: {"local": [lst("e1")]})
+    monkeypatch.setattr(digest.ticketmaster, "events_for_bands", lambda s, n, prefer=None: {"local": [lst("e1", day=SOON)]})
 
     async def broken(prompt, profile, cli):
         return agent.Reply(text="", error="spend cap")
@@ -258,8 +260,8 @@ def test_passes_named_up_front_are_labelled_by_the_part_that_differs():
 
 def test_a_test_run_dms_with_a_note_and_marks_nothing_then_reset_forgets_a_real_run(settings, monkeypatch):
     monkeypatch.setattr(digest.ticketmaster, "onsales_between", lambda s, d, n: [
-        lst("o1", "TOOL - FEAR INOCULUM", ("Tool",), "2026-12-01", onsale_at="2026-10-10T15:00:00Z")])
-    monkeypatch.setattr(digest.ticketmaster, "events_for_bands", lambda s, n, prefer=None: {"local": [lst("e1")]})
+        lst("o1", "TOOL - FEAR INOCULUM", ("Tool",), LATER, onsale_at="2026-10-10T15:00:00Z")])
+    monkeypatch.setattr(digest.ticketmaster, "events_for_bands", lambda s, n, prefer=None: {"local": [lst("e1", day=SOON)]})
 
     async def fake_ask(prompt, profile, cli):
         return agent.Reply(text="", structured={"picks": [{"id": "e1", "why": "your top artist"}]})

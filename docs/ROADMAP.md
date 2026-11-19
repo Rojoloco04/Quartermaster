@@ -114,8 +114,15 @@ Streaming with NVENC hardware transcoding.
 - **Nightly reflection / auto-distilled memory.** Deferred rather than rejected. A
   folder plus a facts file covers most of the value; add distillation when
   hand-curation becomes a chore.
-- **A dedicated Amazon price parser.** No public API, actively blocks scrapers,
-  breaks periodically. Generic extraction with an honest "couldn't check" instead.
+- **Wishlist price checks.** Built (JSON-LD `Product` prices from each linked
+  page, drops in the digest), then removed: most links never read. Best Buy
+  blocks non-browser clients, Shopify stores rate-limit them, others publish
+  no JSON-LD, and getting past that means posing as a browser. Per-retailer
+  parsers or APIs would break or need keys for a handful of items.
+- **Card offers and card travel deals.** Merchant offers and the card's travel
+  portal deals are only shown after logging in to the issuer, and there are no
+  bank logins here. The owner unsubscribes from issuer marketing mail, so
+  there's nothing to read in Gmail either.
 - **Real-time sync between Discord and the terminal.** Turn-level sync via the
   shared session covers it; live mirroring needs a relay process that can silently
   die.

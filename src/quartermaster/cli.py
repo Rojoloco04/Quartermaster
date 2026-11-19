@@ -183,7 +183,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         state = "set" if value else f"not set ({why})"
         print(f"[{mark}] {name:<22} {state}")
 
-    for key, why in (("wishlist.page_id", "wishlist price checks"), ("notion.claude_page_id", "agent's Notion page")):
+    for key, why in (("notion.claude_page_id", "agent's Notion page"),):
         section, name = key.split(".")
         value = (settings.prefs.get(section) or {}).get(name) or ""
         print(f"[{OK if value else WARN}] {key:<22} {value or f'not set in config.toml ({why})'}")
@@ -372,7 +372,7 @@ def cmd_digest(args: argparse.Namespace) -> int:
         with db.session(load_settings().db_path) as conn:
             cleared = db.reset_digest_marks(conn)
         print(f"Digest history cleared: {cleared['listings']} listings unmarked, "
-              f"{cleared['surfaced']} price/stale reminders forgotten. Mutes untouched.")
+              f"{cleared['surfaced']} stale-page reminders forgotten. Mutes untouched.")
         if not (args.test or args.dry_run):
             return 0
     if args.test:
@@ -726,7 +726,7 @@ def main(argv: list[str] | None = None) -> int:
     p_web.add_argument("--port", type=int, default=8766, help="default 8766")
     p_web.set_defaults(func=cmd_web)
 
-    p_digest = sub.add_parser("digest", help="build and send the digest (calendar, on-sales, events, wishlist, Notion)")
+    p_digest = sub.add_parser("digest", help="build and send the digest (calendar, on-sales, events, Notion)")
     p_digest.add_argument(
         "--dry-run", action="store_true", help="print what would be sent; don't send, archive, or record it"
     )

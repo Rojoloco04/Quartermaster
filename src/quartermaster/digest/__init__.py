@@ -1,4 +1,4 @@
-"""The daily digest: calendar, on-sales, events, wishlist drops, stale pages.
+"""The daily digest: calendar, on-sales, events, stale pages.
 
 Collectors are plain Python: each fetches, filters through the mute list and
 hands back plain data, and each failing degrades only its own section. The
@@ -8,7 +8,7 @@ owns every name, date and link.
 
 The model does one thing: from the events that are new since the last digest,
 it picks the ones worth a line and says why in a few words (``output_schema``,
-answering by id). It never sees on-sales, prices or the calendar, and never
+answering by id). It never sees on-sales, stale pages or the calendar, and never
 restates a fact.
 
 Events come in distance bands (config ``events.bands``): near ones all go to
@@ -20,13 +20,12 @@ How often things come back, with a daily digest and a month's window:
   happens; an event the model passed over is offered again only once
   interests.md changes (``taste.taste_key``).
 - an on-sale: once.
-- a stale Notion page: at most weekly; unreadable wishlist prices: weekly, on
-  ``digest.weekday``.
+- a stale Notion page: at most weekly.
 Muting still silences any of them for good.
 
 ``--dry-run`` collects real data and asks the model (so the preview is honest)
-but marks nothing shown, sends nothing and archives nothing. Listings and price
-checks are recorded either way: they are observations, not showings.
+but marks nothing shown, sends nothing and archives nothing. Listings are
+recorded either way: they are observations, not showings.
 """
 
 from __future__ import annotations
@@ -41,7 +40,7 @@ from pathlib import Path
 
 from .. import agent, db
 from ..config import Settings
-from ..integrations import google, prices, ticketmaster
+from ..integrations import google, ticketmaster
 from ..knowledge import mutes, stale
 from . import taste
 from .listings import group, item
@@ -264,17 +263,7 @@ async def pick_events(settings: Settings, candidates: list[dict]) -> dict[str, s
     return dict(list(picks.items())[:MAX_EVENT_PICKS])
 
 
-# --- Wishlist and Notion ---------------------------------------------------------------
-
-
-def _collect_prices(settings, conn, today, mute_list) -> dict:
-    try:
-        result = prices.check_all(settings, conn)
-    except Exception as exc:  # noqa: BLE001
-        return _unavailable("prices", exc)
-    drops = [d for d in result["drops"] if not mutes.is_muted(f"price:{d['block_id']}", mute_list)]
-    weekly = today.strftime("%A").lower() == str(settings.prefs["digest"]["weekday"]).lower()
-    return {"drops": drops, "failures": result["failures"] if weekly else []}
+# --- Notion ----------------------------------------------------------------------------
 
 
 _URL = re.compile(r'^url:\s*"?([^"\n]+)"?\s*$', re.MULTILINE)
@@ -354,12 +343,8 @@ def build(settings: Settings, conn: sqlite3.Connection, today: date | None = Non
             digest["events"] = {"items": [entry for entry, _ in chosen]}
         marks["event"] = [i for _, m in chosen for i in _member_ids(m)]
 
-    digest["prices"] = _collect_prices(settings, conn, today, mute_list)
     digest["notion"] = _collect_stale(settings, conn, mute_list, now)
-    marks["surfaced"] = (
-        [("price", f"price:{d['block_id']}", d["item_name"]) for d in digest["prices"].get("drops") or []]
-        + [("stale", stale.item_id(p["page_id"]), p["title"] or "") for p in digest["notion"]["stale"]]
-    )
+    marks["surfaced"] = [("stale", stale.item_id(p["page_id"]), p["title"] or "") for p in digest["notion"]["stale"]]
     return digest, marks
 
 

@@ -19,7 +19,7 @@ Do, see your Spotify, and edit Notion. Changes to Notion pages outside its own
 ## The morning digest
 
 A DM at 08:00 with your week's calendar, on-sales and shows for acts you like,
-wishlist price drops and Notion pages gone stale. Events within 100 miles are
+and Notion pages gone stale. Events within 100 miles are
 judged loosely; 100-500 miles only if they match your artists or interests.
 Tune it in `facts/interests.md` (a change there gets passed-over shows a second
 look) and the bands in `System/config.toml`.

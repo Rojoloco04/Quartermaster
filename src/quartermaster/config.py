@@ -55,13 +55,6 @@ DEFAULTS: dict = {
         # The one Notion page (and its sub-pages) the agent may write to.
         "claude_page_id": "",
     },
-    "wishlist": {
-        # The Notion page id (from its URL) whose to-do/bulleted/bookmark
-        # items get price-checked. A plain hand-edited page, not a database -
-        # an item is checked once it has a link, whether that's a bookmark
-        # block or a hyperlink on a checklist line. Blank skips price checks.
-        "page_id": "",
-    },
     "chat": {
         # Minutes without activity (a message either way, from any surface)
         # after which the next message starts a fresh conversation. Continuing
@@ -70,8 +63,7 @@ DEFAULTS: dict = {
         "fresh_after_minutes": 5,
     },
     "digest": {
-        # The day a weekly digest goes out, and the day a daily one lists the
-        # wishlist links it couldn't read (they rarely change).
+        # The day a weekly digest goes out.
         "weekday": "sunday",
         "hour": 8,
         "calendar_days_ahead": 7,

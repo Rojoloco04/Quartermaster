@@ -114,8 +114,7 @@ prints it and its path. For each open item, one at a time:
 A personal agent sharing one markdown vault and one Claude subscription:
 
 1. **A daily digest** — built at 03:15, Discord DM at 08:00: calendar, on-sales of acts the
-   owner likes, events worth travelling to, wishlist price drops, stale Notion
-   pages. `qm schedule install --digest-cadence weekly` switches to Sundays.
+   owner likes, events worth travelling to, stale Notion pages. `qm schedule install --digest-cadence weekly` switches to Sundays.
 2. **An assistant** — Discord DMs and Claude Code, sharing one conversation.
 3. **A Discord bot** — natural-language moderation and expression.
 
@@ -190,7 +189,7 @@ src/quartermaster/
 │   ├── game_backup.py   daily: zip each game server's world/saves to the backup drive (F:)
 │   └── dev_queue.py     the owner's queue of changes to this code (worked in Claude Code)
 ├── integrations/        google, microsoft, spotify (OAuth; shared accounts.py), notion (REST),
-│                        claude_page (scoped writes), ticketmaster, prices, lastfm
+│                        claude_page (scoped writes), ticketmaster, lastfm
 └── mcp_servers/         MCP servers over stdio (`qm mcp <name>`); not `mcp/`, which would
                          read as the `mcp` library (same reason `discord_bot/` isn't `discord/`)
 vault-template/          copied into a new vault by `qm init`
@@ -715,14 +714,14 @@ digest's JSON; `digest/render.py` turns it into the message. Code writes every
 header, name, date and link (`###` headings, `-#` subtext, bold acts, masked
 `[label](<url>)` links so twenty links aren't twenty embeds), so the layout is
 identical every day; a model writing the message drifted daily. Sections:
-calendar, on sale soon, events, wishlist, Notion.
+calendar, on sale soon, events, Notion.
 
 - **The model only picks events.** `pick_events` sends the *new* event groups
   with interests, top artists and each event's Ticketmaster `segment`/`genres`
   to `digest_profile` (no tools, `output_schema` = `PICK_SCHEMA`); it returns
   `{id, why}` per pick (at most `MAX_EVENT_PICKS`), `why` at most ~10 words,
   ids are per-run handles (`e1`...). On-sales,
-  prices, calendar and stale pages never reach a model. A failed pick leaves
+  calendar and stale pages never reach a model. A failed pick leaves
   the events unconsidered (offered again tomorrow) and the section says so.
 - **The JSON and `state.db` share a shape.** A `listings` row is one
   Ticketmaster listing with the same field names the JSON uses (`acts`,
@@ -744,8 +743,8 @@ calendar, on sale soon, events, wishlist, Notion.
   the model passed over is offered again only after interests.md changes
   (`considered_taste` vs `taste.taste_key`, a hash of its positive part; top
   artists aren't in it because they drift daily); an on-sale once
-  (`onsale_shown_at`); a stale page at most weekly; unreadable wishlist links
-  only on `digest.weekday`. Mutes still silence anything for good.
+  (`onsale_shown_at`); a stale page at most weekly. Mutes still silence
+  anything for good.
 - **Getting a month out of Ticketmaster.** Its deep-paging cap is 1000
   results and 500 miles holds about that many events a day (~8.5k a month), so
   `search_events` halves a date window until each half fits. `offer` caps what
@@ -761,27 +760,20 @@ calendar, on sale soon, events, wishlist, Notion.
 - **The calendar** leaves out all-day entries whose title contains a word in
   `digest.ignore_calendar` (set in the vault's config: names are personal).
 - **`state.db` is pruned after each sent digest** (`db.prune`): listings 30
-  days after their date, price checks after a year, decided Notion proposals
+  days after their date, decided Notion proposals
   after 90 days, surfaced rows 180 days after last raised.
 - **The digest doesn't hold `state.db`'s write lock through slow work**: it
-  commits listings before the model call and each price check before the next
-  download. `db.connect` writes only when migrating (an up-to-date open is
+  commits listings before the model call. `db.connect` writes only when migrating (an up-to-date open is
   read-only) and waits up to 30s for a lock: the bot opens it every 20s.
 - **Each collector catches `Exception`** and degrades to a "Couldn't check"
   line: googleapiclient, spotipy and httpx errors are not `RuntimeError`s.
-- **The wishlist is a plain Notion page, not a database** (`wishlist.page_id`).
-  `prices.py` walks its blocks for `rich_text[].href` or `bookmark.url`; unlinked
-  items are skipped. Prices come from JSON-LD `Product` markup only; a page
-  without it reads "couldn't check", never "no change" (Best Buy and Kinesis
-  always do). Downloads are streamed and capped at 2MB, http(s) only.
 - **Notion's markdown endpoint drops a bookmark's real URL** (renders an internal
-  anchor), which is why `prices.py` reads raw blocks. The general mirror still
-  has this gap.
+  anchor); the mirror has this gap.
 - **Mute ids:** `event:artist/<name>/<id>` (muting `event:artist/Tool` mutes every
   Tool show), `presale:artist/...` for on-sales (separate namespace on purpose),
-  `price:<block id>`, `stale:<full page id>`.
+  `stale:<full page id>`.
 - **`--dry-run`** makes real API calls and the model call, and records
-  observations (listings, `price_history`) but marks nothing shown or
+  observations (listings) but marks nothing shown or
   considered, sends nothing and archives nothing. A full run takes ~2 min
   (~60 Ticketmaster requests).
 - Repeated dev runs can hit the Pro plan's monthly spend cap; that fails like any

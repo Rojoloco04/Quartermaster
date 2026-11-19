@@ -1,12 +1,12 @@
 """Machine state.
 
-This database holds only things that are derived or countable: price history,
-what we've already shown you, Notion sync bookkeeping, Ticketmaster listings.
+This database holds only things that are derived or countable: what we've
+already shown you, Notion sync bookkeeping, Ticketmaster listings.
 ``prune`` (run after each digest) keeps it from growing without bound.
 
 The rule, and it is load-bearing: **nothing here is the only copy of anything
-you would miss.** Delete state.db and you lose price history and "already
-showed you this" — annoying, not fatal. Everything irreplaceable is markdown in
+you would miss.** Delete state.db and you lose "already showed you this" and
+the Notion sync's bookkeeping — annoying, not fatal. Everything irreplaceable is markdown in
 the vault's git repo. If you ever find yourself wanting to store something here
 that isn't recoverable, it belongs in a file instead.
 """
@@ -20,7 +20,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Iterator
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 SCHEMA = """
 -- One row per mirrored Notion page. Lets the daily pull skip unchanged pages
@@ -36,26 +36,12 @@ CREATE TABLE IF NOT EXISTS notion_pages (
 );
 CREATE INDEX IF NOT EXISTS idx_notion_pages_edited ON notion_pages(last_edited_at);
 
--- Append-only price observations. A drop is computed by comparing the latest
--- two successful checks for a url, which is exactly the query a file can't do.
-CREATE TABLE IF NOT EXISTS price_history (
-    id          INTEGER PRIMARY KEY AUTOINCREMENT,
-    url         TEXT NOT NULL,
-    item_name   TEXT,
-    price_cents INTEGER,          -- NULL when ok = 0
-    currency    TEXT DEFAULT 'USD',
-    ok          INTEGER NOT NULL, -- 0 means "couldn't check", never "no change"
-    note        TEXT,
-    checked_at  TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_price_url_time ON price_history(url, checked_at DESC);
-
--- Wishlist drops and stale pages: whether each is new and how often it's been
+-- Stale pages: whether each is new and how often it's been
 -- raised. Muting is NOT stored here: mutes are a preference you should be able
 -- to read and edit, so they live in System/muted.md.
 CREATE TABLE IF NOT EXISTS surfaced (
     item_id     TEXT PRIMARY KEY,
-    kind        TEXT NOT NULL,    -- 'price' | 'stale'
+    kind        TEXT NOT NULL,    -- 'stale'
     summary     TEXT,
     first_seen  TEXT NOT NULL,
     last_seen   TEXT NOT NULL,
@@ -138,6 +124,10 @@ def connect(db_path: Path) -> sqlite3.Connection:
         if version < 3:
             _migrate_to_listings(conn)
         _add_missing_columns(conn)
+        if version < 5:
+            # v5 removed the wishlist price checks.
+            conn.execute("DROP TABLE IF EXISTS price_history")
+            conn.execute("DELETE FROM surfaced WHERE kind = 'price'")
         conn.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
         conn.commit()
     return conn
@@ -210,26 +200,6 @@ def record_surfaced(conn: sqlite3.Connection, item_id: str, kind: str, summary: 
     return int(row["times_shown"])
 
 
-def record_price_check(
-    conn: sqlite3.Connection,
-    url: str,
-    item_name: str,
-    price_cents: int | None,
-    currency: str,
-    ok: bool,
-    note: str = "",
-) -> None:
-    """Append one price observation. Always append, never overwrite - the
-    history is the point, and `latest_price` already knows to ignore failures."""
-    conn.execute(
-        """
-        INSERT INTO price_history (url, item_name, price_cents, currency, ok, note, checked_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-        """,
-        (url, item_name, price_cents, currency, 1 if ok else 0, note, utcnow()),
-    )
-
-
 LISTING_FIELDS = ("name", "acts", "local_date", "local_time", "venue", "city", "segment", "genres",
                   "distance_miles", "url", "onsale_at", "presales")
 _JSON_FIELDS = ("acts", "genres", "presales")
@@ -279,7 +249,7 @@ def mark_listings(conn: sqlite3.Connection, ids: list[str], what: str, taste: st
 def reset_digest_marks(conn: sqlite3.Connection) -> dict[str, int]:
     """Forget what the digest has offered and shown, so the next run is like
     the first: every listing's considered/shown marks and every surfaced row
-    (price drops, stale pages). Observations stay (listings, price history),
+    (stale pages). Observations stay (listings),
     and mutes live in the vault, untouched. For testing; it also means the
     next real digest repeats what earlier ones sent."""
     listings = conn.execute(
@@ -294,7 +264,6 @@ def reset_digest_marks(conn: sqlite3.Connection) -> dict[str, int]:
 # How long rows are kept. Nothing here is precious (see the module docstring);
 # this only stops the file growing forever.
 LISTING_DAYS_AFTER = 30      # after the show's date
-PRICE_HISTORY_DAYS = 365
 DECIDED_WRITES_DAYS = 90
 SURFACED_DAYS = 180          # since last raised; one raised again just counts afresh
 
@@ -311,8 +280,6 @@ def prune(conn: sqlite3.Connection, now: datetime | None = None) -> dict[str, in
             "DELETE FROM listings WHERE local_date < ? OR (local_date IS NULL AND first_seen < ?)",
             ((now - timedelta(days=LISTING_DAYS_AFTER)).date().isoformat(), ago(90)),
         ).rowcount,
-        "price_history": conn.execute(
-            "DELETE FROM price_history WHERE checked_at < ?", (ago(PRICE_HISTORY_DAYS),)).rowcount,
         "pending_writes": conn.execute(
             "DELETE FROM pending_writes WHERE status != 'pending' AND decided_at < ?",
             (ago(DECIDED_WRITES_DAYS),)).rowcount,
@@ -335,19 +302,3 @@ def last_surfaced(conn: sqlite3.Connection, item_id: str) -> str | None:
     row = conn.execute("SELECT last_seen FROM surfaced WHERE item_id = ?", (item_id,)).fetchone()
     return row["last_seen"] if row else None
 
-
-def latest_price(conn: sqlite3.Connection, url: str) -> sqlite3.Row | None:
-    """Most recent *successful* check for a url.
-
-    Failed checks are deliberately excluded: comparing against a failure would
-    invent a price change out of a network error.
-    """
-    return conn.execute(
-        """
-        SELECT * FROM price_history
-        WHERE url = ? AND ok = 1
-        ORDER BY checked_at DESC, id DESC
-        LIMIT 1
-        """,
-        (url,),
-    ).fetchone()

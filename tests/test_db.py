@@ -1,8 +1,8 @@
-"""state.db: price history, listings, the v2 migration and pruning.
+"""state.db: listings, the migrations and pruning.
 
 Nothing here is the only copy of anything - db.py's own rule - so these tests
-care about the two properties that rule depends on: a failed price check must
-never look like "no change", and first_seen must never move once set.
+care about what that rule depends on: first_seen must never move once set,
+and a migration keeps what it doesn't mean to drop.
 """
 
 from pathlib import Path
@@ -10,27 +10,24 @@ from pathlib import Path
 from quartermaster import db
 
 
-def test_latest_price_ignores_failed_checks(tmp_path: Path):
-    with db.session(tmp_path / "state.db") as conn:
-        db.record_price_check(conn, "https://x/1", "Widget", 1000, "USD", ok=True)
-        db.record_price_check(conn, "https://x/1", "Widget", None, "USD", ok=False, note="http 503")
+def test_v5_drops_the_wishlist_price_checks(tmp_path: Path):
+    """The wishlist price checks were removed; a v4 database loses their table
+    and their surfaced rows, and keeps everything else."""
+    import sqlite3
 
-        latest = db.latest_price(conn, "https://x/1")
-        assert latest["price_cents"] == 1000, "a failed check must not be mistaken for a price"
-
-
-def test_latest_price_is_the_most_recent_successful_check(tmp_path: Path):
-    with db.session(tmp_path / "state.db") as conn:
-        db.record_price_check(conn, "https://x/1", "Widget", 2000, "USD", ok=True)
-        db.record_price_check(conn, "https://x/1", "Widget", 1500, "USD", ok=True)
-
-        assert db.latest_price(conn, "https://x/1")["price_cents"] == 1500
-
-
-def test_no_successful_check_means_no_latest_price(tmp_path: Path):
-    with db.session(tmp_path / "state.db") as conn:
-        db.record_price_check(conn, "https://x/1", "Widget", None, "USD", ok=False, note="couldn't check")
-        assert db.latest_price(conn, "https://x/1") is None
+    path = tmp_path / "state.db"
+    old = sqlite3.connect(path)
+    old.executescript(db.SCHEMA + """
+        CREATE TABLE price_history (id INTEGER PRIMARY KEY, url TEXT NOT NULL, ok INTEGER NOT NULL, checked_at TEXT NOT NULL);
+        INSERT INTO surfaced (item_id, kind, first_seen, last_seen) VALUES ('price:abc', 'price', 'x', 'x');
+        INSERT INTO surfaced (item_id, kind, first_seen, last_seen) VALUES ('stale:def', 'stale', 'x', 'x');
+        PRAGMA user_version = 4;
+    """)
+    old.close()
+    with db.session(path) as conn:
+        tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        assert "price_history" not in tables
+        assert [r[0] for r in conn.execute("SELECT item_id FROM surfaced")] == ["stale:def"]
 
 
 def test_shown_count_starts_at_zero_and_does_not_mutate(tmp_path: Path):
@@ -127,8 +124,6 @@ def test_prune_drops_what_has_outlived_its_use(tmp_path: Path):
     with db.session(tmp_path / "state.db") as conn:
         db.upsert_listing(conn, listing("past", local_date="2026-10-01"))
         db.upsert_listing(conn, listing("soon", local_date="2026-11-20"))
-        conn.execute("INSERT INTO price_history (url, ok, checked_at) VALUES ('u', 1, '2025-01-01T00:00:00+00:00')")
-        conn.execute("INSERT INTO price_history (url, ok, checked_at) VALUES ('u', 1, '2026-11-30T00:00:00+00:00')")
         removed = db.prune(conn, now)
-        assert removed == {"listings": 1, "price_history": 1}
+        assert removed == {"listings": 1}
         assert list(db.listings_by_id(conn, ["past", "soon"])) == ["soon"]

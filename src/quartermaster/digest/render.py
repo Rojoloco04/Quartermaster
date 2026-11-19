@@ -121,21 +121,6 @@ def _onsales(section: dict, today: date) -> list[str]:
     return lines
 
 
-def _money(cents: int) -> str:
-    return f"${cents / 100:,.2f}"
-
-
-def _prices(section: dict) -> list[str]:
-    lines = []
-    for d in section.get("drops") or []:
-        pct = round(100 * (d["old_cents"] - d["new_cents"]) / d["old_cents"]) if d["old_cents"] else 0
-        lines.append(f"**{esc(d['item_name'])}** {_money(d['old_cents'])} → **{_money(d['new_cents'])}**"
-                     f" (−{pct}%) · {link('link', d['url'])}")
-    if section.get("failures"):
-        lines.append("-# Couldn't check: " + ", ".join(esc(f["item_name"]) for f in section["failures"]))
-    return lines
-
-
 def _notion(section: dict) -> list[str]:
     return [
         f"**{esc(p['title'] or 'Untitled')}** · untouched {p['days_untouched']} days, {esc(p['reason'])}"
@@ -148,7 +133,6 @@ SECTIONS = (
     ("calendar", "📅 Calendar", "days"),
     ("onsales", "🎟️ On sale soon", "items"),
     ("events", "🎤 Events", "items"),
-    ("prices", "💸 Wishlist", None),
     ("notion", "🗂️ Notion", "stale"),
 )
 
@@ -170,7 +154,6 @@ def render(digest: dict) -> str:
             "calendar": lambda: _calendar(section, today),
             "onsales": lambda: _onsales(section, today),
             "events": lambda: _events(section, today),
-            "prices": lambda: _prices(section),
             "notion": lambda: _notion(section),
         }[key]()
         if lines:
