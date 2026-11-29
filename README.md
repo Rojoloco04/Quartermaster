@@ -3,8 +3,10 @@
 A personal agent: a daily digest, a Notion-mirrored memory, and one
 conversation you can reach from Discord or from Claude Code.
 
-**[How it fits together](docs/architecture.html)**: the architecture as a
-one-page visual (open the file, or `/architecture` in `qm web`).
+![How Quartermaster fits together](docs/architecture.svg)
+
+The diagram's source is `docs/architecture.drawio` (draw.io); `qm web` shows it
+at `/architecture`.
 `docs/GUIDE.md` is how to use it (`qm web` serves it too). `CLAUDE.md` explains
 what exists and why; `docs/IDEAS.md` lists possible additions.
 

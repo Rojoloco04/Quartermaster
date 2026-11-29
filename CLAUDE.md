@@ -693,9 +693,13 @@ Pages render in a thread, and `schtasks` results are cached 60s, because of
 it. Not on /servers (status and console already poll; a re-render would spin
 up the backup drive) or /brain. Long text goes through `layout.clip` (a "more"
 toggle), timestamps through `layout.time_html` ("today 7:00 am", full on hover).
-`/architecture` serves `docs/architecture.html` as-is: a standalone one-page
-visual of the system (no personal data, the repo is public), also linked from
-the README. Update it when the architecture changes.
+`/architecture` shows `docs/architecture.svg`, the export of
+`docs/architecture.drawio` (draw.io desktop; no personal data, the repo is
+public), also in the README. Colours are `light-dark()` pairs, so the SVG
+follows the viewer's theme. Update it when the architecture changes: edit the
+.drawio, then `draw.io -x -f svg -e --embed-svg-fonts false -o
+docs/architecture.svg docs/architecture.drawio` (`--embed-svg-fonts false`
+keeps it ~100KB instead of 2MB).
 `/brain` (`web/brain.py`) draws the vault's knowledge as a graph: `notion/`
 and `facts/` only (`KNOWLEDGE_DIRS`), no READMEs, digests, inbox or system
 files - the owner wants what's known, not artifacts. Edges come only from

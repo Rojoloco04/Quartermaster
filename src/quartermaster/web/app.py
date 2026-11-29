@@ -18,7 +18,7 @@ from ..ops import game_backup
 from . import brain
 from .chat_view import chat_page
 from .dashboard_view import dashboard, read_log_from, TAIL_BYTES
-from .layout import _e, markdown_to_html, NAV, page
+from .layout import _e, markdown_to_html, page
 from .servers_view import servers_page
 from .settings_view import (
     EDIT_CSS,
@@ -47,7 +47,7 @@ def build_app(settings: Settings, token: str | None = None, hosts: tuple[str, ..
     from starlette.middleware import Middleware
     from starlette.middleware.trustedhost import TrustedHostMiddleware
     from starlette.requests import Request
-    from starlette.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, StreamingResponse
+    from starlette.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response, StreamingResponse
     from starlette.routing import Route
 
     # Per run: pages carry it, saves must send it back as a header.
@@ -92,11 +92,18 @@ def build_app(settings: Settings, token: str | None = None, hosts: tuple[str, ..
         return HTMLResponse(page("Guide", f"<section>{markdown_to_html(text)}</section>"))
 
     async def architecture(request: Request):
-        # A standalone page in docs/, so it also reads fine opened from the repo.
-        path = REPO_ROOT / "docs" / "architecture.html"
+        # The diagram is docs/architecture.drawio, exported to docs/architecture.svg
+        # (light/dark adaptive, so it follows the page like everything else).
+        return HTMLResponse(page("Architecture", (
+            "<section><h2>How Quartermaster fits together</h2>"
+            "<img src='/architecture.svg' alt='Quartermaster architecture diagram' style='width:100%;height:auto'>"
+            "<p>Source: <code>docs/architecture.drawio</code>, edited in draw.io.</p></section>")))
+
+    async def architecture_svg(request: Request):
+        path = REPO_ROOT / "docs" / "architecture.svg"
         if not path.exists():
-            return PlainTextResponse("docs/architecture.html is missing.", status_code=404)
-        return HTMLResponse(re.sub(r"<nav>.*?</nav>", lambda _: NAV, path.read_text("utf-8"), count=1, flags=re.S))
+            return PlainTextResponse("docs/architecture.svg is missing.", status_code=404)
+        return Response(path.read_bytes(), media_type="image/svg+xml")
 
     def graph() -> dict:
         _, log_text = read_log_from(settings.log_path, -TAIL_BYTES)
@@ -297,6 +304,7 @@ def build_app(settings: Settings, token: str | None = None, hosts: tuple[str, ..
         Route("/api/chat", guarded(api_chat), methods=["POST"]),
         Route("/settings", guarded(settings_view)),
         Route("/architecture", guarded(architecture)),
+        Route("/architecture.svg", guarded(architecture_svg)),
         Route("/api/file", guarded(api_file_save), methods=["POST"]),
         Route("/api/pref", guarded(api_pref_save), methods=["POST"]),
         Route("/brain", guarded(brain_page)),

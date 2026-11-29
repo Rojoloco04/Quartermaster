@@ -151,10 +151,12 @@ def test_unexpected_host_is_refused(vault, tmp_path, monkeypatch):
     assert rebound.get("/settings").status_code == 400
 
 
-def test_architecture_page_is_served_with_the_shared_nav(client):
+def test_architecture_page_shows_the_drawio_export(client):
     html = client.get("/architecture").text
-    assert "How Quartermaster fits together" in html and "check_tool" in html
+    assert "How Quartermaster fits together" in html and "/architecture.svg" in html
     assert web.NAV in html and html.count("<nav>") == 1
+    svg = client.get("/architecture.svg")
+    assert svg.headers["content-type"].startswith("image/svg+xml") and "check_tool" in svg.text
 
 
 def test_brain_panel_can_edit_facts_not_the_mirror(client):

@@ -196,8 +196,7 @@ def time_html(text: str) -> str:
     return _e(short) if short == text else f"<time title='{_e(text)}'>{_e(short)}</time>"
 
 
-# One nav for every page, the standalone architecture page included (it is
-# served with its own copy swapped for this one, so the two can't drift).
+# One nav for every page.
 NAV = ('<nav><a href="/">Dashboard</a><a href="/chat">Chat</a><a href="/brain">Brain</a><a href="/servers">Servers</a>'
        '<a href="/settings">Settings</a><a href="/architecture">Architecture</a><a href="/guide">Guide</a></nav>')
 
