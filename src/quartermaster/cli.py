@@ -177,6 +177,15 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         ("LASTFM_USER", settings.lastfm_user, "taste signal"),
         ("KLIPY_API_KEY", settings.klipy_api_key, "optional - gif search"),
     ]
+    try:
+        from .discord_bot import crowsnest as _crowsnest  # optional package (and needs discord.py)
+        line = _crowsnest.status()
+    except ImportError:
+        line = None
+    if line is not None:
+        bad = line.startswith("crowsnest: broken") or "failing" in line
+        print(f"[{WARN if bad else OK}] {line}")
+
     print()
     for name, value, why in secrets:
         mark = OK if value else WARN

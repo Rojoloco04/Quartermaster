@@ -29,7 +29,7 @@ import discord
 from .. import agent
 from ..chat import continue_or_fresh, describe_tool, FRESH_NOTE, lock_path, session_control, TurnLock
 from ..config import current_prefs, load_settings, Settings
-from . import held, moderation
+from . import crowsnest, held, moderation
 
 
 log = logging.getLogger(__name__)
@@ -188,6 +188,9 @@ class Quartermaster(discord.Client):
     async def setup_hook(self) -> None:
         self._heartbeat = asyncio.create_task(self._beat())
         self._approvals = asyncio.create_task(self._watch_approvals())
+        if crowsnest.available():
+            # Apply / Skip buttons on match DMs, working across restarts.
+            self.add_dynamic_items(crowsnest.DecideButton)
 
     async def _watch_approvals(self) -> None:
         """DM the owner about Notion and resume changes waiting on them.
@@ -204,6 +207,7 @@ class Quartermaster(discord.Client):
         while True:
             await self._deliver_held()
             await self._tell_login_lapsed()
+            await self._deliver_crowsnest()
             try:
                 night = held.quiet(self.settings)
                 with db.session(self.settings.db_path) as conn:
@@ -232,6 +236,17 @@ class Quartermaster(discord.Client):
                 log.info("delivered the held %s DM (held at %s)", item.get("what"), item.get("held_at"))
         except Exception:  # noqa: BLE001 - a bad poll must not end the loop
             log.exception("delivering held DMs failed")
+
+    async def _deliver_crowsnest(self) -> None:
+        """Crow's Nest job matches (``crowsnest``), by day only: a night
+        scan's matches wait in Crow's Nest until ``digest.hour``."""
+        if not crowsnest.available() or held.quiet(self.settings):
+            return
+        try:
+            owner = await self.fetch_user(self.settings.discord_owner_id)
+            await crowsnest.deliver(owner)
+        except Exception:  # noqa: BLE001 - a bad poll must not end the loop
+            log.exception("delivering Crow's Nest matches failed")
 
     async def _tell_login_lapsed(self) -> None:
         """DM the fix once when a turn the owner didn't see (a night job,

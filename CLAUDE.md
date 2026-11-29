@@ -602,6 +602,20 @@ source). The phone number on the public PDF is the owner's choice.
   writes, publishes with `review_all`, and puts the files back if anything
   fails. The gate matters more than for Notion: this publishes a public site.
 
+## Crow's Nest job matches (`discord_bot/crowsnest.py`)
+
+Crow's Nest is the owner's separate, private job-watcher package. When it's
+installed in this venv (`pip install -e <its path>`, never a dependency in
+pyproject: the path and the package are private), the approvals loop
+delivers its MATCHES notices by day (held-DM rule: nothing before
+`digest.hour`), one DM per job with Apply / Skip / Open, and relays presses
+to `crowsnest.bridge.decide`. Not installed: every function is a no-op.
+The buttons are `DynamicItem`s keyed by the job id, registered in
+`setup_hook`, so they work across restarts. Nothing personal is on this
+side: a notice is titles, companies, links, scores and a one-line reason.
+`qm doctor` prints `bridge.status()`. Fill previews and needs-you notices
+(Crow's Nest Phases 3-4) aren't rendered yet and stay pending there.
+
 ## Game server backups (`ops/game_backup.py`)
 
 `qm backup`, daily 03:35: one zip per game in `backups.dir`
