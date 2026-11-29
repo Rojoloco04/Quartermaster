@@ -6,7 +6,7 @@ conversation you can reach from Discord or from Claude Code.
 **[How it fits together](docs/architecture.html)**: the architecture as a
 one-page visual (open the file, or `/architecture` in `qm web`).
 `docs/GUIDE.md` is how to use it (`qm web` serves it too). `CLAUDE.md` explains
-what exists and why; `docs/ROADMAP.md` covers what's next.
+what exists and why; `docs/IDEAS.md` lists possible additions.
 
 ## Three rules
 
@@ -46,13 +46,11 @@ blocks the commit. This repo is public and git history is permanent.
 
 ## Status
 
-| Phase | State |
-| --- | --- |
-| 1 — Vault and Notion mirror | Done, synced daily |
-| 2 — Discord bot and moderation | Done |
-| 3 — Google, Microsoft To Do, Spotify | Done |
-| 4 — The weekly digest | Done |
-| 5 — Infra (service, backups, Tailscale) | Next |
+**v1.0.0**, complete and running daily: the Notion mirror, the Discord bot
+and moderation, Google, Microsoft To Do and Last.fm, the daily digest, the
+service and night chores, backups, game servers over Tailscale, and the
+knowledge upkeep (lessons, decisions, reconcile, Notion hygiene). Things get
+added as they're wanted; [docs/IDEAS.md](docs/IDEAS.md) lists possibilities.
 
 ## Tests
 

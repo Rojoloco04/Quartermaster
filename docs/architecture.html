@@ -142,12 +142,12 @@ footer { margin-top:48px; color:var(--muted); font-size:13px }
       <h4>Model side</h4>
       <div class="box model"><b>Claude CLI (claude.exe)</b><span>one subprocess per turn, via the Agent SDK</span></div>
       <div class="box model"><b>MCP: google</b><span>Calendar read/write, Gmail read-only</span></div>
-      <div class="box model"><b>MCP: microsoft, spotify</b><span>To Do; listening history</span></div>
-      <div class="box model"><b>MCP: qm</b><span>Claude page, Notion proposals, sync, reconcile, dev queue, lessons, tone, Minecraft, Satisfactory, resume proposals</span></div>
+      <div class="box model"><b>MCP: microsoft, lastfm</b><span>To Do; listening history</span></div>
+      <div class="box model"><b>MCP: qm</b><span>Claude page, Notion proposals, sync, reconcile, dev queue, lessons, decisions, tone, Minecraft, Satisfactory, resume proposals</span></div>
     </div>
     <div class="lane store">
       <h4>Where things live</h4>
-      <div class="box store"><b>Vault (private git)</b><span>Notion mirror, facts, lessons, config, mutes</span></div>
+      <div class="box store"><b>Vault (private git)</b><span>Notion mirror, facts, lessons, decisions, config, mutes</span></div>
       <div class="box store"><b>state.db</b><span>machine counts only; rebuildable</span></div>
       <div class="box store"><b>Notion</b><span>source of truth for what you write</span></div>
       <div class="box store"><b>Public APIs</b><span>Ticketmaster, Last.fm, shops</span></div>
@@ -214,6 +214,7 @@ footer { margin-top:48px; color:var(--muted); font-size:13px }
         <li><b>Notion</b> → pulled one way into <code>notion/</code> daily or on request; pages deleted in Notion leave the mirror. Never edited in the vault.</li>
         <li><b>Conversation</b> → the agent writes <code>facts/</code> (about you, plans, interests).</li>
         <li><b>Corrections</b> → <code>record_lesson</code> adds a rule to <code>facts/lessons.md</code>, read into every reply and digest.</li>
+        <li><b>Decisions</b> → <code>record_decision</code> logs what was settled and why in <code>facts/decisions.md</code>, checked before raising it again.</li>
         <li><b>Tone</b> → <code>set_tone</code> rewrites <code>System/tone.md</code>, read into every DM, web chat and server reply (not the digest).</li>
         <li><b>The Claude page</b> in Notion is the agent's own; it writes there freely.</li>
       </ul>
@@ -262,20 +263,20 @@ footer { margin-top:48px; color:var(--muted); font-size:13px }
     <div class="mod"><code>config.py</code><span>.env secrets, vault config.toml preferences</span></div>
     <div class="mod"><code>db.py</code><span>state.db: counts and observations, rebuildable, pruned daily</span></div>
     <div class="mod"><code>chat.py</code><span>what the DM and web chat share: stop, start fresh, the turn lock</span></div>
-    <div class="mod"><code>knowledge/</code><span>Notion sync and approved writes, reconcile, Claude page tidy, stale pages, mutes</span></div>
+    <div class="mod"><code>knowledge/</code><span>Notion sync and approved writes, reconcile, Claude page tidy, stale pages, hygiene, decisions, mutes</span></div>
     <div class="mod"><code>digest/</code><span>collectors → the digest's JSON → rendered message; the model only picks events</span></div>
     <div class="mod"><code>discord_bot/</code><span>the bot, moderation plans and execution, Minecraft from a channel, one-shot DMs and the ones held overnight</span></div>
     <div class="mod"><code>web/</code><span><code>qm web</code>: app, page views, the brain graph</span></div>
     <div class="mod"><code>resume/</code><span>resume.tex parsed in code; builds the PDF (Tectonic), generates the site sections, publishes both in one commit</span></div>
     <div class="mod"><code>games/</code><span>Minecraft and Satisfactory servers, and the registry /servers lists</span></div>
     <div class="mod"><code>ops/</code><span>supervisor and locks, restart (also from a DM, optionally pulling new code), Task Scheduler, vault push, game backups, dev queue</span></div>
-    <div class="mod"><code>integrations/</code><span>google, microsoft, spotify, notion, claude_page, ticketmaster, lastfm</span></div>
+    <div class="mod"><code>integrations/</code><span>google, microsoft, notion, claude_page, ticketmaster, lastfm</span></div>
     <div class="mod"><code>mcp_servers/</code><span>MCP servers over stdio (<code>qm mcp &lt;name&gt;</code>)</span></div>
   </div>
 </section>
 
 <footer>The reasons behind each decision are in <code>CLAUDE.md</code>; how to use it is in <code>docs/GUIDE.md</code>;
-what's next is in <code>docs/ROADMAP.md</code>.</footer>
+possible additions are in <code>docs/IDEAS.md</code>.</footer>
 </main>
 </body>
 </html>

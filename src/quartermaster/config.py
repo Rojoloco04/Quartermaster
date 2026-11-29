@@ -141,8 +141,6 @@ class Settings:
     google_client_secret: str | None = None
     microsoft_client_id: str | None = None
     microsoft_tenant_id: str = "consumers"
-    spotify_client_id: str | None = None
-    spotify_client_secret: str | None = None
     ticketmaster_api_key: str | None = None
     klipy_api_key: str | None = None
     lastfm_api_key: str | None = None
@@ -265,8 +263,6 @@ def load_settings(vault_override: Path | None = None) -> Settings:
         google_client_secret=os.getenv("GOOGLE_CLIENT_SECRET") or None,
         microsoft_client_id=os.getenv("MS_CLIENT_ID") or None,
         microsoft_tenant_id=os.getenv("MS_TENANT_ID") or "consumers",
-        spotify_client_id=os.getenv("SPOTIFY_CLIENT_ID") or None,
-        spotify_client_secret=os.getenv("SPOTIFY_CLIENT_SECRET") or None,
         ticketmaster_api_key=os.getenv("TICKETMASTER_API_KEY") or None,
         klipy_api_key=os.getenv("KLIPY_API_KEY") or None,
         lastfm_api_key=os.getenv("LASTFM_API_KEY") or None,

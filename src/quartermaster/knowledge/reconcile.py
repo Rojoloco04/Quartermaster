@@ -39,6 +39,8 @@ from ..config import Settings
 log = logging.getLogger(__name__)
 
 MAX_CUT = 0.6  # a rewrite may remove at most this share of a file
+# Rewritten by nobody: a log keeps its history (facts/decisions.md, knowledge/decisions.py).
+APPEND_ONLY = {"facts/decisions.md"}
 MIN_PAGE_WORDS = 3  # empty Notion pages add tokens and nothing else
 _FACT = re.compile(r"facts/[\w.-]+\.md")
 _FRONTMATTER = re.compile(r"\A---\r?\n.*?\r?\n---\r?\n", re.S)
@@ -99,6 +101,7 @@ fact once, in the file where it fits best, in the owner's own words.
 anything a newer statement or the Notion mirror plainly supersedes.
 - Lessons (facts/lessons.md): merge duplicates; if two lessons contradict, keep the \
 newer one. Never drop a lesson for any other reason.
+- Decisions (facts/decisions.md): a dated log; never edit it. A decision that a later one reverses is history, not a conflict.
 - Keep each file's headings and structure. Never invent anything. When unsure, \
 leave it. Only list files that actually change, and give the complete new file.
 
@@ -154,6 +157,9 @@ def apply_edits(settings: Settings, edits: list[dict], loaded: dict[str, str]) -
         path = settings.vault / rel
         if not _FACT.fullmatch(rel) or rel not in loaded or not path.exists():
             skipped.append(f"{rel}: not an existing facts file")
+            continue
+        if rel in APPEND_ONLY:
+            skipped.append(f"{rel}: a log, never rewritten")
             continue
         current = path.read_text("utf-8")
         if _hash(current) != _hash(loaded[rel]):

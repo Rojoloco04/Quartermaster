@@ -1,5 +1,5 @@
 """What the owner likes, for deciding which listings are worth a line: the
-Spotify and Last.fm top artists, and facts/interests.md (positives only)."""
+Last.fm top artists, and facts/interests.md (positives only)."""
 
 from __future__ import annotations
 
@@ -9,7 +9,6 @@ import re
 
 from ..config import Settings
 from ..integrations import lastfm
-from ..integrations.spotify import accounts as spotify_accounts, top_artist_names, top_artists
 
 log = logging.getLogger(__name__)
 
@@ -28,38 +27,27 @@ def positive_interests(text: str) -> str:
 
 
 def artist_names(settings: Settings) -> set[str]:
-    """Spotify and Last.fm top artist names, lowercased. Each source fails on its own."""
-    names: set[str] = set()
-    labels = spotify_accounts(settings)
-    if labels:
-        try:
-            names |= top_artist_names(settings, labels[0])
-        except Exception as exc:  # noqa: BLE001 - the other source still works
-            log.warning("taste: spotify unavailable: %s", exc)
-    if settings.lastfm_api_key and settings.lastfm_user:
-        try:
-            names |= lastfm.artist_names(settings)
-        except Exception as exc:  # noqa: BLE001 - the other source still works
-            log.warning("taste: last.fm unavailable: %s", exc)
-    return names
+    """Last.fm top artist names, lowercased; empty if it's unset or fails
+    (interests.md still matches)."""
+    if not (settings.lastfm_api_key and settings.lastfm_user):
+        return set()
+    try:
+        return lastfm.artist_names(settings)
+    except Exception as exc:  # noqa: BLE001 - interests.md still works
+        log.warning("taste: last.fm unavailable: %s", exc)
+        return set()
 
 
 def top_artists_text(settings: Settings) -> str:
     """The same signal as prose, ranked, for the model picking events. Left
     out on failure: it's a filtering aid, not a digest section."""
-    parts = []
-    labels = spotify_accounts(settings)
-    if labels:
-        try:
-            parts.append("Spotify, last ~6 months:\n" + top_artists(settings, labels[0]))
-        except Exception as exc:  # noqa: BLE001
-            log.warning("taste: spotify top artists unavailable: %s", exc)
-    if settings.lastfm_api_key and settings.lastfm_user:
-        try:
-            parts.append("Last.fm, last 12 months:\n" + lastfm.summary(settings))
-        except Exception as exc:  # noqa: BLE001
-            log.warning("taste: last.fm top artists unavailable: %s", exc)
-    return "\n\n".join(parts)
+    if not (settings.lastfm_api_key and settings.lastfm_user):
+        return ""
+    try:
+        return "Last.fm, last 12 months:\n" + lastfm.summary(settings)
+    except Exception as exc:  # noqa: BLE001
+        log.warning("taste: last.fm top artists unavailable: %s", exc)
+        return ""
 
 
 def matches(listing: dict, artists: set[str], interests_text: str) -> bool:

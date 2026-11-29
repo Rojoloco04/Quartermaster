@@ -34,7 +34,7 @@ def run(service: str, fn: Callable[..., str], *args, **kwargs) -> str:
     except RuntimeError as exc:  # the integration's own error: already readable
         log.warning("%s.%s failed: %s", service, fn.__name__, exc)
         raise ToolError(str(exc)) from exc
-    except Exception as exc:  # noqa: BLE001 - HttpError, httpx, SpotifyException...
+    except Exception as exc:  # noqa: BLE001 - HttpError, httpx...
         log.exception("%s.%s failed", service, fn.__name__)
         # googleapiclient's HttpError carries a readable reason.
         raise ToolError(f"{service} request failed: {getattr(exc, 'reason', None) or exc}") from exc

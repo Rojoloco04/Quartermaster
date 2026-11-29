@@ -7,19 +7,20 @@ What it does and how to use it. `CLAUDE.md` covers how it works inside.
 DM the bot on Discord, use the **Chat** page in `qm web`, or run `claude` in the
 vault: all three are the same conversation. It can read and write your vault,
 search the web, manage Google Calendar, read Gmail, read and edit Microsoft To
-Do, see your Spotify, and edit Notion. Changes to Notion pages outside its own
+Do, see your Last.fm listening, and edit Notion. Changes to Notion pages outside its own
 `Claude` page wait for your Confirm in Discord.
 
 - "stop" cancels a reply; "start fresh" begins a new conversation.
 - "stop telling me about X" mutes it for good (`System/muted.md`).
-- Correct it and it remembers the lesson. "Change your tone to X" changes how it talks.
+- Correct it and it remembers the lesson. Settle a decision and it logs what and
+  why in `facts/decisions.md`. "Change your tone to X" changes how it talks.
 - Ask for a change to Quartermaster itself and it goes on the dev queue.
 - Start a message with `opus:` or `haiku:` to switch model for that message.
 
 ## The morning digest
 
 A DM at 08:00 with your week's calendar, on-sales and shows for acts you like,
-and Notion pages gone stale. Events within 100 miles are
+and Notion pages gone stale, duplicated, forgotten or holding dead links. Events within 100 miles are
 judged loosely; 100-500 miles only if they match your artists or interests.
 Tune it in `facts/interests.md` (a change there gets passed-over shows a second
 look) and the bands in `System/config.toml`.

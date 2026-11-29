@@ -29,7 +29,7 @@ import discord
 from .. import agent
 from ..chat import continue_or_fresh, describe_tool, FRESH_NOTE, lock_path, session_control, TurnLock
 from ..config import current_prefs, load_settings, Settings
-from . import crowsnest, held, moderation
+from . import crowsnest, held, moderation, voice_undo
 
 
 log = logging.getLogger(__name__)
@@ -189,8 +189,8 @@ class Quartermaster(discord.Client):
         self._heartbeat = asyncio.create_task(self._beat())
         self._approvals = asyncio.create_task(self._watch_approvals())
         if crowsnest.available():
-            # Apply / Skip buttons on match DMs, working across restarts.
-            self.add_dynamic_items(crowsnest.DecideButton)
+            # Apply / Skip, Submit / Cancel, and question answers, working across restarts.
+            self.add_dynamic_items(*crowsnest.DYNAMIC_ITEMS)
 
     async def _watch_approvals(self) -> None:
         """DM the owner about Notion and resume changes waiting on them.
@@ -238,8 +238,8 @@ class Quartermaster(discord.Client):
             log.exception("delivering held DMs failed")
 
     async def _deliver_crowsnest(self) -> None:
-        """Crow's Nest job matches (``crowsnest``), by day only: a night
-        scan's matches wait in Crow's Nest until ``digest.hour``."""
+        """Crow's Nest DMs (``crowsnest``: matches, previews, questions,
+        results), by day only: night ones wait in Crow's Nest until ``digest.hour``."""
         if not crowsnest.available() or held.quiet(self.settings):
             return
         try:
@@ -324,6 +324,19 @@ class Quartermaster(discord.Client):
             log.info("  moderation:  on (gated by each invoker's own permissions)")
         else:
             log.warning("  moderation:  OFF - SERVER MEMBERS INTENT is not enabled")
+        try:
+            await voice_undo.resume(self, self.settings)
+        except Exception:  # noqa: BLE001 - startup must not fail on this
+            log.exception("resuming timed voice mutes failed")
+
+    async def on_voice_state_update(self, member: discord.Member, before, after) -> None:
+        # A timed voice mute that came due while they were out of voice
+        # (Discord can't unmute someone not connected) is undone on rejoin.
+        if after.channel is not None and before.channel is None:
+            try:
+                await voice_undo.on_join(self.settings, member)
+            except Exception:  # noqa: BLE001 - an event handler must not kill the bot
+                log.exception("undoing a timed voice mute on rejoin failed")
 
     def _route(self, message: discord.Message) -> str | None:
         """Decide which surface handles this message, if any.

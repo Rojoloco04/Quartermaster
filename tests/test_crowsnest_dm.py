@@ -27,7 +27,7 @@ class Owner:
     def __init__(self):
         self.sent = []
 
-    async def send(self, text, view=None):
+    async def send(self, text, view=None, files=None):
         self.sent.append((text, view))
 
 
@@ -49,12 +49,12 @@ def test_view_has_apply_skip_and_link():
 
 def test_deliver_sends_matches_and_marks_them(monkeypatch):
     notices = [SimpleNamespace(id=1, kind="matches", payload={"jobs": [JOB], "more": {"Acme": 3}}),
-               SimpleNamespace(id=2, kind="preview", payload={})]
+               SimpleNamespace(id=2, kind="someday", payload={})]
     fake = FakeBridge(notices)
     monkeypatch.setattr(crowsnest, "bridge", fake)
     owner = Owner()
     assert asyncio.run(crowsnest.deliver(owner)) == 1
-    assert fake.delivered == [1]                       # the preview isn't rendered yet: stays pending
+    assert fake.delivered == [1]                       # an unknown kind stays pending
     texts = [t for t, _ in owner.sent]
     assert "1 new match" in texts[0] and texts[1].startswith("**88**") and "+3 more at Acme" in texts[2]
     assert asyncio.run(crowsnest.deliver(owner)) == 0  # nothing twice
@@ -64,3 +64,52 @@ def test_no_package_is_a_no_op(monkeypatch):
     monkeypatch.setattr(crowsnest, "bridge", None)
     assert not crowsnest.available() and crowsnest.status() is None
     assert asyncio.run(crowsnest.deliver(Owner())) == 0
+
+
+PREVIEW = {"application_id": 7, "preview_no": 2, "company_name": "Acme", "title": "Firmware Engineer",
+           "url": "https://jobs.example.com/1", "changed": False, "expires_at": "2026-12-02T10:00",
+           "fields": [{"label": "First Name", "value": "Ada", "source": "answers"},
+                      {"label": "Why Acme?", "value": "Line one.\nLine two.", "source": "drafted"},
+                      {"label": "Employed here before?", "value": "No", "source": "owner"}],
+           "empty": ["Cover Letter"], "screenshots": ["/nonexistent.png"]}
+
+
+def test_preview_shows_every_field_and_flags_drafted():
+    text = "\n".join(crowsnest.render_preview(PREVIEW))
+    assert "**First Name**: Ada" in text and "> Line one." in text and "> Line two." in text
+    assert "**Why Acme?** · ✍️ *drafted*" in text and "*you answered*" in text
+    assert "Left empty: Cover Letter" in text and "Nothing is sent until you press Submit" in text
+
+
+def test_preview_buttons_carry_the_preview_number():
+    async def build():
+        return crowsnest.preview_view(PREVIEW)
+
+    ids = [getattr(c, "custom_id", None) for c in asyncio.run(build()).children]
+    assert "cn:submit:7:2" in ids and "cn:cancel:7:2" in ids
+
+
+def test_questions_get_a_select_or_a_text_box():
+    async def build():
+        return (crowsnest.question_view(7, {"field": "question_1", "options": ["Yes", "No"]}),
+                crowsnest.question_view(7, {"field": "question_2", "options": []}))
+
+    choice, text = asyncio.run(build())
+    assert choice.children[0].custom_id == "cn:pick:7:question_1" and len(choice.children[0].item.options) == 2
+    assert text.children[0].custom_id == "cn:ask:7:question_2"
+
+
+def test_deliver_preview_needs_you_and_result(monkeypatch):
+    notices = [SimpleNamespace(id=1, kind="preview", payload=PREVIEW),
+               SimpleNamespace(id=2, kind="needs_you", payload={
+                   "application_id": 7, "company_name": "Acme", "title": "T", "reason": "Required: SAT",
+                   "after_submit": False, "questions": [{"field": "q", "label": "SAT score", "options": []}]}),
+               SimpleNamespace(id=3, kind="result", payload={"company_name": "Acme", "title": "T", "ok": True,
+                                                             "message": "Submitted."})]
+    fake = FakeBridge(notices)
+    monkeypatch.setattr(crowsnest, "bridge", fake)
+    owner = Owner()
+    assert asyncio.run(crowsnest.deliver(owner)) == 3 and fake.delivered == [1, 2, 3]
+    texts = [t for t, _ in owner.sent]
+    assert texts[0].startswith("📝 **Ready to submit**") and owner.sent[0][1] is not None   # no files: no image DM
+    assert any("❓ **SAT score**" in t for t in texts) and texts[-1].startswith("✅ **Acme**")

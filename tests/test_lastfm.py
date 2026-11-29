@@ -50,3 +50,15 @@ def test_network_errors_never_carry_the_key(settings, monkeypatch):
 def test_unconfigured_raises(tmp_path):
     with pytest.raises(RuntimeError, match="lastfm_api_key"):
         lastfm.top_artists(Settings(vault=tmp_path, prefs=DEFAULTS))
+
+
+def test_top_tracks_text_names_track_artist_and_plays(settings, monkeypatch):
+    data = {"toptracks": {"track": [{"name": "Supernova", "artist": {"name": "aespa"}, "playcount": "41"}]}}
+    monkeypatch.setattr(lastfm.httpx, "get", lambda *a, **k: Resp(data))
+    assert lastfm.top_tracks_text(settings, "7day", 5) == "- Supernova by aespa (41 plays)"
+
+
+def test_a_bad_period_is_refused_before_any_request(settings, monkeypatch):
+    monkeypatch.setattr(lastfm.httpx, "get", lambda *a, **k: pytest.fail("no request expected"))
+    with pytest.raises(lastfm.LastfmError, match="period must be one of"):
+        lastfm.top_artists_text(settings, "last_week")

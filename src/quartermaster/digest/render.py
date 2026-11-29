@@ -122,18 +122,26 @@ def _onsales(section: dict, today: date) -> list[str]:
 
 
 def _notion(section: dict) -> list[str]:
-    return [
+    lines = [
         f"**{esc(p['title'] or 'Untitled')}** · untouched {p['days_untouched']} days, {esc(p['reason'])}"
         + (f" · {link('open', p['url'])}" if p.get("url") else "")
-        for p in section["stale"]
+        for p in section.get("stale") or []
     ]
+    lines += [
+        f"**{esc(h['title'] or 'Untitled')}** · {esc(h['detail'])}"
+        + (f" · {link('open', h['url'])}" if h.get("url") else "")
+        for h in section.get("hygiene") or []
+    ]
+    if section.get("hygiene_unavailable"):
+        lines.append(f"-# Couldn't check Notion hygiene: {esc(section['hygiene_unavailable'])}")
+    return lines
 
 
 SECTIONS = (
     ("calendar", "📅 Calendar", "days"),
     ("onsales", "🎟️ On sale soon", "items"),
     ("events", "🎤 Events", "items"),
-    ("notion", "🗂️ Notion", "stale"),
+    ("notion", "🗂️ Notion", None),
 )
 
 

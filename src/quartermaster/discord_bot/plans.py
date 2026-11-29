@@ -76,9 +76,7 @@ VOICE_ACTIONS: set[str] = {
 }
 
 # Voice mute has no duration in Discord - it is a toggle. A requested duration
-# is honoured by scheduling the undo, which is best-effort: a bot restart
-# loses the timer and the person stays muted. Say so rather than imply a
-# guarantee.
+# is honoured by scheduling the undo (voice_undo.py, kept in state.db).
 MAX_VOICE_DURATION_SECONDS = 3600
 
 # Discord refuses to bulk-delete anything older than this.

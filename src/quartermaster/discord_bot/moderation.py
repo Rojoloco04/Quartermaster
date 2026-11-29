@@ -16,7 +16,6 @@ a person then declines.
 
 from __future__ import annotations
 
-import asyncio
 import json
 import logging
 from datetime import timedelta
@@ -26,7 +25,7 @@ import discord
 
 from .. import agent
 from ..config import Settings
-from . import plans
+from . import plans, voice_undo
 from .plans import OpsPlan
 
 
@@ -42,10 +41,6 @@ PREVIEW_SAMPLE = 5
 # mention permission must not stand in for an invoker who lacks it. Everything
 # else the bot sends pings nobody (the client default, see discord_bot).
 SAY_MENTIONS = discord.AllowedMentions(everyone=False, roles=False, users=True, replied_user=False)
-
-# Pending voice-mute undos. asyncio keeps only weak references to tasks, so an
-# unreferenced one can be garbage-collected before it fires.
-_undo_tasks: set[asyncio.Task] = set()
 
 
 class ConfirmView(discord.ui.View):
@@ -460,15 +455,10 @@ async def _execute(
 
         verb = f"{'' if on else 'un'}{field}d"
         if on and plan.duration_seconds:
-            task = asyncio.create_task(_undo_after(target, field, plan.duration_seconds, reason))
-            _undo_tasks.add(task)
-            task.add_done_callback(_undo_tasks.discard)
-            # Stated plainly: this timer lives in memory only.
-            return (
-                f"✅ Voice {verb} {target} for {plan.duration_seconds}s. "
-                "_The undo is scheduled in memory — if I restart before then, "
-                "they stay that way._"
-            )
+            voice_undo.schedule(settings, target, field, plan.duration_seconds, reason)
+            return f"✅ Voice {verb} {target} for {plan.duration_seconds}s."
+        # Any other change to this field ends a pending timer.
+        voice_undo.cancel(settings, target, field)
         return f"✅ Voice {verb} {target}."
 
     if plan.action == "disconnect":
@@ -478,17 +468,3 @@ async def _execute(
         return f"✅ Disconnected {target} from voice."
 
     return "Nothing to do."
-
-
-async def _undo_after(target: Any, field: str, seconds: int, reason: str) -> None:
-    """Reverse a voice mute/deafen after a delay.
-
-    Discord voice mutes have no duration of their own, so "mute them for 30
-    seconds" has to be two calls with a wait between. Deliberately best-effort:
-    the timer is in memory, and the caller tells the user that.
-    """
-    try:
-        await asyncio.sleep(seconds)
-        await target.edit(**{field: False}, reason=f"{reason} (auto-undo after {seconds}s)")
-    except Exception:  # noqa: BLE001 - a failed undo must not kill the bot
-        log.exception("failed to undo voice %s on %s", field, target)

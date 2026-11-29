@@ -1,4 +1,4 @@
-"""The daily digest: calendar, on-sales, events, stale pages.
+"""The daily digest: calendar, on-sales, events, Notion (stale pages, hygiene).
 
 Collectors are plain Python: each fetches, filters through the mute list and
 hands back plain data, and each failing degrades only its own section. The
@@ -20,7 +20,7 @@ How often things come back, with a daily digest and a month's window:
   happens; an event the model passed over is offered again only once
   interests.md changes (``taste.taste_key``).
 - an on-sale: once.
-- a stale Notion page: at most weekly.
+- a stale Notion page or a hygiene finding (``knowledge.hygiene``): at most weekly.
 Muting still silences any of them for good.
 
 ``--dry-run`` collects real data and asks the model (so the preview is honest)
@@ -41,7 +41,7 @@ from pathlib import Path
 from .. import agent, db
 from ..config import Settings
 from ..integrations import google, ticketmaster
-from ..knowledge import mutes, stale
+from ..knowledge import hygiene, mutes, stale
 from . import taste
 from .listings import group, item
 from .render import render
@@ -290,6 +290,21 @@ def _collect_stale(settings, conn, mute_list, now: datetime) -> dict:
     return {"stale": pages}
 
 
+def _collect_hygiene(settings, conn, mute_list, now: datetime, stale_ids: set[str]) -> list[dict]:
+    """Duplicates, orphans and broken links, each at most weekly. A page
+    already listed as stale isn't also called an orphan: one line per page."""
+    cutoff = (now - timedelta(days=STALE_EVERY_DAYS)).isoformat(timespec="seconds")
+    found = []
+    for item in hygiene.find(settings, now):
+        page_id = item["id"].split(":", 1)[1].split("/", 1)[0]
+        if item["kind"] == "orphan" and page_id in stale_ids:
+            continue
+        if mutes.is_muted(item["id"], mute_list) or (db.last_surfaced(conn, item["id"]) or "") > cutoff:
+            continue
+        found.append(item)
+    return found
+
+
 # --- Putting it together ---------------------------------------------------------------
 
 
@@ -345,6 +360,13 @@ def build(settings: Settings, conn: sqlite3.Connection, today: date | None = Non
 
     digest["notion"] = _collect_stale(settings, conn, mute_list, now)
     marks["surfaced"] = [("stale", stale.item_id(p["page_id"]), p["title"] or "") for p in digest["notion"]["stale"]]
+    try:
+        stale_ids = {p["page_id"].replace("-", "").lower() for p in digest["notion"]["stale"]}
+        digest["notion"]["hygiene"] = _collect_hygiene(settings, conn, mute_list, now, stale_ids)
+        marks["surfaced"] += [("hygiene", h["id"], h["title"]) for h in digest["notion"]["hygiene"]]
+    except Exception as exc:  # noqa: BLE001 - only this part of the section degrades
+        log.exception("notion hygiene check failed")
+        digest["notion"]["hygiene_unavailable"] = str(exc)[:160]
     return digest, marks
 
 

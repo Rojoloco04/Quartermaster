@@ -2,36 +2,24 @@
 
 What exists and why. The rules here are binding: read this before changing
 anything. `docs/GUIDE.md` is how to use it (also served by `qm web`);
-`docs/ROADMAP.md` is what's planned and what was rejected.
+`docs/IDEAS.md` is possible additions and what was rejected.
 
-Next: Phase 6 in `docs/ROADMAP.md`. Docs describe how things are now, not how
-they got there: git keeps the history, so no changelog notes here or in the
-roadmap. The vault's system folder is `System/`.
+Version 1.0.0: complete; things get added as they're wanted. Docs describe
+how things are now, not how they got there: git keeps the history, so no
+changelog notes here or in the ideas list. The vault's system folder is `System/`.
 
 **Open right now**
 - The bot stays native, not in Docker: a Linux container would split the shared
   session (whose folder is named after the vault's Windows path) and would need
   `procs`/`schedule` redone.
-- First morning of the rebuilt digest and of the night chores is 2026-10-04:
-  sync 03:00, reconcile 03:05, digest built 03:15, push 03:30, backup 03:35,
-  and the bot delivers the held digest (then reconcile's questions, if any) at
-  08:00. Check it arrived, its format, that nothing buzzed at night, and that
-  the dashboard shows every job green, and that reconcile's DM comes if it
-  found a conflict. The events section's distance bands are new: check how
-  many local picks it makes and whether travel picks are worth the trip.
-- Last.fm is configured but the account started 2026-09-22 with 0 scrobbles, so
-  it adds nothing until Spotify scrobbling fills it. Spotify stays until then
-  (queued: remove it once Last.fm can replace it).
 - Not yet exercised live: `record_lesson` (correct the bot in a DM, check
-  `facts/lessons.md`), `set_tone` (2026-10-03; a DM, then a guild mention in
-  the new tone), `update_event` from a DM, and Minecraft started from a
+  `facts/lessons.md`), `update_event` from a DM, and Minecraft started from a
   DM since the WMI launch (a terminal
   `qm minecraft start` via WMI outlived its command and answered RCON,
   2026-09-22), plus joining over Tailscale and the channel link flow.
-- Satisfactory is live with the owner's imported save, but not yet driven from
-  a DM (`satisfactory_*` tools) and no friend has joined over Tailscale. It
-  runs until stopped: `qm quit` leaves it up, and it's using RAM beside the
-  owner's own game.
+- No friend has joined Satisfactory over Tailscale yet.
+- A timed voice mute surviving a restart (`voice_undo`) is tested, not yet
+  seen live.
 - The resume tool's DM path (`read_resume`, `propose_resume_edit`, the
   Confirm that publishes) ran end to end on 2026-10-03 against a scratch
   clone of the portfolio (propose built, preview, apply committed and pushed
@@ -43,6 +31,14 @@ roadmap. The vault's system folder is `System/`.
 `record_lesson` when corrected; a dated line lands in `facts/lessons.md`, and
 `Profile.lessons_file` appends that file to the system prompt of every owner
 turn and digest, read fresh each turn so the bot needs no restart.
+
+**Decisions** (`knowledge/decisions.py`): when the owner settles something
+in conversation, the owner agent calls the `qm` server's `record_decision`
+(what and why) and a dated line lands in `facts/decisions.md`. Not in every
+prompt like lessons (it only grows): `OWNER_LIMITS` says to check it before
+re-raising a settled question, and it's a facts file for the owner (/settings)
+and reconcile. It's a log: a reversal is a new line, and reconcile never
+rewrites it (`reconcile.APPEND_ONLY`, refused in code, not only by prompt).
 
 **Tone** (`agent/tone.py`): "change your tone to X" in a DM makes the owner
 agent call the `qm` server's `set_tone` (`OWNER_LIMITS` exempts it from
@@ -84,7 +80,9 @@ servers spared), a Notion sync removing 8 pages deleted in Notion,
 answered in plain words, fixed in `facts/plans.md` and cleared from
 `conflicts.md`; `delete_event` and `reconcile_knowledge` from a DM; the
 Minecraft server over Tailscale, an in-game kick from a guild channel, and
-guild chat replies.
+guild chat replies. Since: the night chores and the held 08:00 digest and
+reconcile DMs every morning from 2026-10-04 (every job green), and `set_tone`
+from a DM with a guild mention answered in the new tone (2026-10-03).
 
 ## Working here
 
@@ -92,7 +90,7 @@ guild chat replies.
   pre-commit hook blocks credentials and PII, so fix the content, never
   `--no-verify`.
 - Run tests with `./.venv/Scripts/python.exe -m pytest tests/ -q`.
-- When behaviour described here, in the guide or in the roadmap changes, update
+- When behaviour described here, in the guide or in the ideas list changes, update
   that doc in the same change.
   The guide stays short (what it can do, how to use it); detail belongs here.
 
@@ -156,6 +154,8 @@ src/quartermaster/
 │   ├── claude_tidy.py   weekly: propose a Claude page with the stale parts removed
 │   ├── reconcile.py     daily: dedupe/tidy facts + lessons, write and DM conflicts
 │   ├── stale.py         the stale-page heuristic
+│   ├── hygiene.py       duplicate/orphan/broken-link checks over the mirror (code, no model)
+│   ├── decisions.py     facts/decisions.md: what was decided and why
 │   └── mutes.py         the mute list
 ├── digest/              the daily digest (see "The digest")
 │   ├── __init__.py      collectors, the event-picking call, build/run
@@ -165,6 +165,7 @@ src/quartermaster/
 ├── discord_bot/         the bot
 │   ├── bot.py           routing, streaming replies, the approvals watcher
 │   ├── moderation.py    preview/confirm/execute;  plans.py: OpsPlan, permissions, matching (pure)
+│   ├── voice_undo.py    timed voice mutes, undone across restarts
 │   ├── held.py          DMs from the night chores, held until digest.hour, delivered by the bot
 │   ├── minecraft_chat.py the Minecraft server from a channel, op-gated
 │   └── send.py          one-shot DM (digest, reconcile)
@@ -189,7 +190,7 @@ src/quartermaster/
 │   ├── vault_push.py    daily: commit the whole vault and push it (its only backup); never forces
 │   ├── game_backup.py   daily: zip each game server's world/saves to the backup drive (F:)
 │   └── dev_queue.py     the owner's queue of changes to this code (worked in Claude Code)
-├── integrations/        google, microsoft, spotify (OAuth; shared accounts.py), notion (REST),
+├── integrations/        google, microsoft (OAuth; shared accounts.py), notion (REST),
 │                        claude_page (scoped writes), ticketmaster, lastfm
 └── mcp_servers/         MCP servers over stdio (`qm mcp <name>`); not `mcp/`, which would
                          read as the `mcp` library (same reason `discord_bot/` isn't `discord/`)
@@ -305,7 +306,7 @@ pipe and vanished once already.
 | --- | --- | --- | --- | --- |
 | `cwd` | vault | `workspace("public")` | `workspace("public")` | `workspace("digest")` |
 | `tools` | vault + research + Skill | `[]` | `[]` | `[]` |
-| MCP | google, microsoft, spotify, qm | none | none | none |
+| MCP | google, microsoft, lastfm, qm | none | none | none |
 | session | shared with CLI | none (one turn per mention) | none | none |
 | enabled | yes | yes (guild chat only) | yes | yes |
 
@@ -369,6 +370,11 @@ Deliberate — don't "fix":
   `say` may ping users but never @everyone or roles — the bot's permission must
   not stand in for the invoker's.
 - `unban` resolves names against the ban list, not members.
+- A timed voice mute/deafen (Discord's is a toggle) is undone by the bot
+  (`voice_undo.py`): a row in `state.db`'s `voice_undos` plus a timer,
+  re-scheduled on ready after a restart, and kept while the person is out of
+  voice (Discord can't unmute them then) until they rejoin. A plain
+  unmute or an untimed mute cancels it.
 
 ## Discord replies stream
 
@@ -536,7 +542,8 @@ server's `satisfactory_status/start/stop/save`, a /servers tab. Deliberate:
 - Live-verified 2026-09-22: setup (15GB), first start claimed it, import of a
   hosting-panel backup (zip holding a tarball) loaded the newest save, `save`,
   `stop` (saved, exited in 8s), start autoloaded the session, the /servers tab,
-  and it outlived `qm restart`. Not yet: a DM, or a friend joining over Tailscale.
+  and it outlived `qm restart`; start, status and stop from a DM the same day.
+  Not yet: a friend joining over Tailscale.
 
 ## The resume (`resume/`)
 
@@ -602,19 +609,30 @@ source). The phone number on the public PDF is the owner's choice.
   writes, publishes with `review_all`, and puts the files back if anything
   fails. The gate matters more than for Notion: this publishes a public site.
 
-## Crow's Nest job matches (`discord_bot/crowsnest.py`)
+## Crow's Nest DMs (`discord_bot/crowsnest.py`)
 
-Crow's Nest is the owner's separate, private job-watcher package. When it's
+Crow's Nest is the owner's separate, private job-watcher package: it finds and
+scores postings and fills applications in its own browser. When it's
 installed in this venv (`pip install -e <its path>`, never a dependency in
 pyproject: the path and the package are private), the approvals loop
-delivers its MATCHES notices by day (held-DM rule: nothing before
-`digest.hour`), one DM per job with Apply / Skip / Open, and relays presses
-to `crowsnest.bridge.decide`. Not installed: every function is a no-op.
-The buttons are `DynamicItem`s keyed by the job id, registered in
-`setup_hook`, so they work across restarts. Nothing personal is on this
-side: a notice is titles, companies, links, scores and a one-line reason.
-`qm doctor` prints `bridge.status()`. Fill previews and needs-you notices
-(Crow's Nest Phases 3-4) aren't rendered yet and stay pending there.
+delivers its notices by day (held-DM rule: nothing before `digest.hour`) and
+relays presses to `crowsnest.bridge`. Not installed: every function is a
+no-op. Four kinds:
+- **matches**: one DM per job, Apply / Skip / Open.
+- **preview**: the filled form (screenshots, every field and its value),
+  Submit / Cancel. Submit is the second yes: Crow's Nest clicks the form's
+  submit only after it. The button carries the preview number, so a press on
+  an older preview is refused.
+- **needs_you**: required questions the answers file didn't cover (a select
+  menu, or an Answer button opening a text box), or after Submit a CAPTCHA /
+  emailed code to finish by hand in the browser tab.
+- **result**: submitted, or why not.
+
+Buttons and selects are `DynamicItem`s (`crowsnest.DYNAMIC_ITEMS`) keyed in
+`custom_id`, registered in `setup_hook`, so they work across restarts. Only
+the owner may press. Nothing personal is in this repo: notices arrive at run
+time and go straight to the owner's DMs. `qm doctor` prints
+`bridge.status()`.
 
 ## Game server backups (`ops/game_backup.py`)
 
@@ -638,7 +656,7 @@ installs stay on the SSD). A game opts in with `backup_sources(settings)`
   its last backup.
 - Live-verified 2026-10-03: both servers zipped to F: (Minecraft 6.5MB,
   Satisfactory 45MB, ~4s), a second run skipped both, and a run with Minecraft
-  up flushed it and left autosave on. Not yet: the scheduled task firing.
+  up flushed it and left autosave on. The scheduled task fires nightly.
 
 ## Mutes
 
@@ -740,7 +758,7 @@ digest's JSON; `digest/render.py` turns it into the message. Code writes every
 header, name, date and link (`###` headings, `-#` subtext, bold acts, masked
 `[label](<url>)` links so twenty links aren't twenty embeds), so the layout is
 identical every day; a model writing the message drifted daily. Sections:
-calendar, on sale soon, events, Notion.
+calendar, on sale soon, events, Notion (stale pages, then hygiene).
 
 - **The model only picks events.** `pick_events` sends the *new* event groups
   with interests, top artists and each event's Ticketmaster `segment`/`genres`
@@ -792,12 +810,22 @@ calendar, on sale soon, events, Notion.
   commits listings before the model call. `db.connect` writes only when migrating (an up-to-date open is
   read-only) and waits up to 30s for a lock: the bot opens it every 20s.
 - **Each collector catches `Exception`** and degrades to a "Couldn't check"
-  line: googleapiclient, spotipy and httpx errors are not `RuntimeError`s.
+  line: googleapiclient and httpx errors are not `RuntimeError`s.
 - **Notion's markdown endpoint drops a bookmark's real URL** (renders an internal
   anchor); the mirror has this gap.
 - **Mute ids:** `event:artist/<name>/<id>` (muting `event:artist/Tool` mutes every
   Tool show), `presale:artist/...` for on-sales (separate namespace on purpose),
-  `stale:<full page id>`.
+  `stale:<full page id>`, `hygiene:<page id>/<duplicate|orphan|link>/<key>`
+  (muting `hygiene:<page id>` silences every finding about that page).
+- **Notion hygiene** (`knowledge/hygiene.py`), in code over the mirror's
+  files: a duplicate is the same title in the same folder ("Notes" under two
+  subjects isn't one) or 90%+ the same text anywhere; an orphan is a
+  top-level page with no sub-pages and no inbound links, untouched for
+  `notion.stale_after_days`, never the Claude page (a stale page isn't also
+  called an orphan); a broken link is a mirror link to a missing file, a
+  Notion page link (not a bookmark anchor) the mirror can't see, or a web link
+  answering 404/410 (at most 40 checked a run; 403s and timeouts prove
+  nothing). Each at most weekly, like stale pages.
 - **`--dry-run`** makes real API calls and the model call, and records
   observations (listings) but marks nothing shown or
   considered, sends nothing and archives nothing. A full run takes ~2 min
@@ -805,7 +833,7 @@ calendar, on sale soon, events, Notion.
 - Repeated dev runs can hit the Pro plan's monthly spend cap; that fails like any
   model error.
 
-## Integrations (Phase 3)
+## Integrations
 
 All MCP-exposed via `qm mcp <name>`; the owner profile passes them to the SDK and
 `qm auth <service> <label>` writes them into the vault's `.mcp.json` for terminal
@@ -822,8 +850,10 @@ outside both repos.
   `list_tasks` expands checklist steps; they often hold a task's real content.
   **Never list `openid`/`profile`/`offline_access` in scopes** — MSAL adds them
   and raises `ValueError` if told twice.
-- **Spotify** — read-only (`user-top-read user-library-read`). Redirect URI must
-  match exactly: `http://127.0.0.1:8765/callback`.
+- **Last.fm** — public data, an API key and a username (no OAuth): the
+  digest's top artists (12 months and all time, 5+ plays) and the owner's
+  `lastfm` tools (top artists/tracks by period). An act Last.fm doesn't
+  rank yet matches by being named in `facts/interests.md`.
 
 ## Environment gotchas (each cost real time)
 
@@ -866,7 +896,6 @@ outside both repos.
 ## Known gaps
 
 - Voice playback needs `PyNaCl` (not installed); voice *moderation* works.
-- Voice-mute durations live in memory — a restart leaves the person muted.
 - GIF search needs `KLIPY_API_KEY` (Tenor's API shut down 2026-06-30).
 - `qm init --force` would overwrite the vault's personalised CLAUDE.md.
 

@@ -19,7 +19,7 @@ VAULT_TOOLS = ["Read", "Write", "Edit", "Glob", "Grep", "TodoWrite", "Skill"]
 RESEARCH_TOOLS = ["WebSearch", "WebFetch"]
 
 
-MCP_SERVERS = ("google", "microsoft", "spotify", "qm")
+MCP_SERVERS = ("google", "microsoft", "lastfm", "qm")
 
 
 def integration_servers() -> dict:
@@ -97,6 +97,10 @@ OWNER_LIMITS = (
     "didn't want, or they tell you how they want something done - call the qm "
     "record_lesson tool right away with the general rule to follow next time, "
     "then fix what's in front of you. "
+    "When the owner settles a decision worth remembering the reason for "
+    "(chooses between options, commits to or rules out a plan), call the qm "
+    "record_decision tool with what and why. Before re-raising something they "
+    "may already have decided, check facts/decisions.md. "
     "When something you know changes (\"I already have the tickets\"), Grep "
     "facts/ for every place that states it and fix all of them in the same "
     "turn, keeping each fact in one place; if a Notion page states the old "

@@ -1,6 +1,6 @@
 [project]
 name = "quartermaster"
-version = "0.1.0"
+version = "1.0.0"
 description = "A personal agent: weekly digest, Notion-mirrored memory, Discord and Claude Code."
 requires-python = ">=3.11"
 dependencies = [
@@ -21,7 +21,6 @@ integrations = [
     "google-api-python-client>=2.130",
     "google-auth-oauthlib>=1.2",
     "msal>=1.28",
-    "spotipy>=2.24",
     "mcp>=2.2",  # servers/ - also pulled in by claude-agent-sdk, but imported directly
 ]
 dev = ["pytest>=8.2", "pytest-asyncio>=0.23"]

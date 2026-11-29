@@ -20,7 +20,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Iterator
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 
 SCHEMA = """
 -- One row per mirrored Notion page. Lets the daily pull skip unchanged pages
@@ -93,6 +93,18 @@ CREATE TABLE IF NOT EXISTS pending_writes (
     decided_at TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_pending_status ON pending_writes(status, id);
+
+-- Timed voice mutes/deafens waiting to be undone (discord_bot/voice_undo.py).
+-- Discord's voice mute is a toggle, so the bot undoes it itself; kept here so
+-- a restart, or the person leaving voice first, doesn't leave them muted.
+CREATE TABLE IF NOT EXISTS voice_undos (
+    guild_id INTEGER NOT NULL,
+    user_id  INTEGER NOT NULL,
+    field    TEXT NOT NULL,    -- 'mute' | 'deafen'
+    due_at   TEXT NOT NULL,    -- UTC ISO
+    reason   TEXT,
+    PRIMARY KEY (guild_id, user_id, field)
+);
 """
 
 

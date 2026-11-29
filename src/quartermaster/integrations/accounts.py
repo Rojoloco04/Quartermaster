@@ -1,4 +1,4 @@
-"""Account plumbing shared by the OAuth integrations (google, microsoft, spotify).
+"""Account plumbing shared by the OAuth integrations (google, microsoft).
 
 One token file per account, ``<service>-<label>.json`` in ``Settings.tokens_dir``:
 the per-user config directory, outside both repos, because a refresh token is

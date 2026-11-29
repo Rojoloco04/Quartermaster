@@ -291,6 +291,8 @@ def file_block(vault: Path, rel: str, title: str, note: str = "") -> str:
 FACT_NOTES = {
     "facts/lessons.md": "Corrections you've given. The agent records one whenever you tell it it got something "
                         "wrong, and every reply and digest follows them.",
+    "facts/decisions.md": "What you decided in conversation and why. The agent logs one when you settle "
+                          "something, and checks here before raising it again.",
     "facts/interests.md": "Filters the digest's events and on-sales. A line you write outranks anything inferred.",
 }
 

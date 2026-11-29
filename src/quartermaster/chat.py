@@ -88,7 +88,7 @@ def describe_tool(name: str, tool_input: dict) -> str:
         server, _, tool = name[5:].partition("__")
         if server == "google":
             return "Checking email" if "email" in tool else "Checking your calendar"
-        return {"microsoft": "Checking To Do", "spotify": "Checking Spotify"}.get(server, f"Using {tool}")
+        return {"microsoft": "Checking To Do", "lastfm": "Checking Last.fm"}.get(server, f"Using {tool}")
     return f"Using {name}"
 
 
