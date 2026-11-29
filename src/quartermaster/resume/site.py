@@ -225,11 +225,16 @@ def project_block(pid: str, entry: Entry | None, extra: dict) -> str:
     lines = [
         f"<!-- {title} -->",
         head,
-        f'   class="project group grid sm:grid-cols-[180px_1fr] md:grid-cols-[200px_1fr] gap-5 md:gap-8 py-7 '
-        f'border-b border-line last:border-b-0"' + (f' aria-label="View {title} on {label}">' if url else ">"),
+        f'   class="project group block py-10 first:pt-0 border-b border-line last:border-b-0"'
+        + (f' aria-label="View {title} on {label}">' if url else ">"),
     ]
     if extra.get("thumb"):
-        lines.append(f'  <div class="thumb"><img src="{_esc(extra["thumb"])}" alt="" loading="lazy" /></div>')
+        # thumb_dark, when given, is shown instead while the site is in dark mode.
+        imgs = f'<img src="{_esc(extra["thumb"])}" alt="" loading="lazy" />'
+        if extra.get("thumb_dark"):
+            imgs = (f'<img class="thumb-light" src="{_esc(extra["thumb"])}" alt="" loading="lazy" />'
+                    f'<img class="thumb-dark" src="{_esc(extra["thumb_dark"])}" alt="" loading="lazy" />')
+        lines.append(f'  <div class="thumb mb-6">{imgs}</div>')
     lines += [
         '  <div class="min-w-0">',
         '    <div class="flex items-baseline justify-between gap-4">',
