@@ -61,6 +61,10 @@ DEFAULTS: dict = {
         # re-sends the whole conversation every turn, so a stale one is paid
         # for again and again. 0 never starts fresh on its own.
         "fresh_after_minutes": 5,
+        # How many of the DM's recent messages come with each owner message
+        # (also capped at ~6000 characters), so "yes, add it" after a notice
+        # means that notice. 0 = none.
+        "context_messages": 12,
     },
     "digest": {
         # The day a weekly digest goes out.

@@ -312,7 +312,9 @@ async def _send_tracker_status(owner, p: dict) -> None:
         lines.append(f"• **{u['company']}**: {u['role']}: {u.get('old') or '(empty)'} → **{u['new']}**"
                      f"\n-# {u.get('subject', '')}")
     for u in p.get("unmatched", []):
-        lines.append(f"• ❔ **{u['company']}** ({u['kind']}): {u.get('why', '')}. Tell me which row, or to add it."
+        role = f": {u['role']}" if u.get("role") else ""
+        lines.append(f"• ❔ **{u['company']}**{role} ({u['kind']}): {u.get('why', '')}. "
+                     "Tell me which row, or to add it."
                      f"\n-# {u.get('subject', '')}")
     for part in _chunks(lines):
         await owner.send(part)

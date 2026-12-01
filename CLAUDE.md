@@ -386,6 +386,15 @@ own message) and keeps a status line ("💭 Thinking…" / "🔧 Checking your
 calendar…") at the bottom, deleted when the turn ends. Status edits are
 throttled to respect Discord's edit rate limit.
 
+Each owner DM reaches the model with what it's about (`bot.owner_prompt`):
+the DM's newest `chat.context_messages` (12) or ~6000 characters, lines to
+1000, and for a Discord Reply the replied-to message in full (fetched if
+Discord didn't send it along). Notices from the approvals loop (Crow's Nest,
+held DMs) are sent outside any turn, and after `chat.fresh_after_minutes` the
+session has lost even its own last reply, so without this "yes add it" had
+nothing to point at. Both blocks are labelled context, not instructions:
+notices quote job titles and email subjects. The web chat gets neither.
+
 The owner agent can only edit the vault. `OWNER_LIMITS` tells it to say so when
 asked to fix Quartermaster itself — it once reported a fix it couldn't make.
 
