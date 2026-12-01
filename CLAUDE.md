@@ -306,7 +306,7 @@ pipe and vanished once already.
 | --- | --- | --- | --- | --- |
 | `cwd` | vault | `workspace("public")` | `workspace("public")` | `workspace("digest")` |
 | `tools` | vault + research + Skill | `[]` | `[]` | `[]` |
-| MCP | google, microsoft, lastfm, qm | none | none | none |
+| MCP | google, microsoft, lastfm, qm, crowsnest (if installed) | none | none | none |
 | session | shared with CLI | none (one turn per mention) | none | none |
 | enabled | yes | yes (guild chat only) | yes | yes |
 
@@ -617,7 +617,7 @@ installed in this venv (`pip install -e <its path>`, never a dependency in
 pyproject: the path and the package are private), the approvals loop
 delivers its notices by day (held-DM rule: nothing before `digest.hour`) and
 relays presses to `crowsnest.bridge`. Not installed: every function is a
-no-op. Four kinds:
+no-op. Five kinds:
 - **matches**: one DM per job, Apply / Skip / Open.
 - **preview**: the filled form (screenshots, every field and its value),
   Submit / Cancel. Submit is the second yes: Crow's Nest clicks the form's
@@ -627,12 +627,21 @@ no-op. Four kinds:
   menu, or an Answer button opening a text box), or after Submit a CAPTCHA /
   emailed code to finish by hand in the browser tab.
 - **result**: submitted, or why not.
+- **board_health**: a job board went down (errors, or no jobs) or came back;
+  once per change.
 
 Buttons and selects are `DynamicItem`s (`crowsnest.DYNAMIC_ITEMS`) keyed in
 `custom_id`, registered in `setup_hook`, so they work across restarts. Only
 the owner may press. Nothing personal is in this repo: notices arrive at run
 time and go straight to the owner's DMs. `qm doctor` prints
 `bridge.status()`.
+
+The owner's chat also gets a `crowsnest` MCP server
+(`mcp_servers/crowsnest.py`, registered only when the package is installed):
+`job_matches` (what was DM'd lately), `tracker_find`, `tracker_add_from_match`,
+`tracker_add` and `tracker_update` on the Job Applications Tracker sheet, each
+a thin call into `crowsnest.bridge`, which owns the sheet and its checks. No
+delete. The write tools are owner's-word only, never outside text.
 
 ## Game server backups (`ops/game_backup.py`)
 

@@ -5,6 +5,7 @@ these are the security boundary.
 
 from __future__ import annotations
 
+import importlib.util
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -19,7 +20,10 @@ VAULT_TOOLS = ["Read", "Write", "Edit", "Glob", "Grep", "TodoWrite", "Skill"]
 RESEARCH_TOOLS = ["WebSearch", "WebFetch"]
 
 
-MCP_SERVERS = ("google", "microsoft", "lastfm", "qm")
+# crowsnest (the job tracker) only where the optional Crow's Nest package is
+# installed: elsewhere its server would only start to say it can't.
+MCP_SERVERS = ("google", "microsoft", "lastfm", "qm") + (
+    ("crowsnest",) if importlib.util.find_spec("crowsnest") else ())
 
 
 def integration_servers() -> dict:
@@ -104,7 +108,13 @@ OWNER_LIMITS = (
     "When something you know changes (\"I already have the tickets\"), Grep "
     "facts/ for every place that states it and fix all of them in the same "
     "turn, keeping each fact in one place; if a Notion page states the old "
-    "version, propose_notion_edit it. Say in one line what you updated."
+    "version, propose_notion_edit it. Say in one line what you updated. "
+    "Job applications live in the owner's Job Applications Tracker sheet, "
+    "reached only through the crowsnest tools (when they're there): when the "
+    "owner says they applied somewhere, check job_matches first (it's usually "
+    "a role Crow's Nest DM'd them) and log it with tracker_add_from_match, "
+    "else tracker_add; when a status changes (an assessment, an interview, a "
+    "rejection), tracker_find then tracker_update. Say which row you wrote."
 )
 
 @dataclass(frozen=True)

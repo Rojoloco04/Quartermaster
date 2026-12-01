@@ -8,7 +8,7 @@ is a no-op. Nothing personal lives on this side: notices arrive at run time
 from Crow's Nest and go straight to the owner's DMs; this repo has only the
 rendering.
 
-Four kinds of notice:
+Five kinds of notice:
 - ``matches``: one DM per job, Apply / Skip / Open.
 - ``preview``: the filled form (screenshots + every field and its value),
   Submit / Cancel. Submit is the second yes: Crow's Nest clicks the form's
@@ -18,6 +18,8 @@ Four kinds of notice:
   select menu (choices) or an Answer button that opens a text box; or, after
   Submit, a CAPTCHA / emailed code to finish by hand in the browser tab.
 - ``result``: submitted, or why not.
+- ``board_health``: a job board stopped answering (or returns nothing), or
+  came back. Sent once per change, not every scan.
 
 Buttons and selects are ``DynamicItem``s keyed in ``custom_id``, so a press
 still works after the bot restarts (a plain ``View`` forgets its buttons).
@@ -294,8 +296,16 @@ async def _send_result(owner, p: dict) -> None:
                      files=_files([p.get("screenshot")]))
 
 
+async def _send_board_health(owner, p: dict) -> None:
+    lines = ["🩺 **Crow's Nest boards**"]
+    lines += [f"⚠️ **{b['name']}** is down: {b['problem']}" for b in p.get("down", [])]
+    lines += [f"✅ **{b['name']}** is back" for b in p.get("recovered", [])]
+    for part in _chunks(lines):
+        await owner.send(part)
+
+
 SENDERS = {"matches": _send_matches, "preview": _send_preview, "needs_you": _send_needs_you,
-           "result": _send_result}
+           "result": _send_result, "board_health": _send_board_health}
 
 
 async def deliver(owner: discord.abc.Messageable) -> int:

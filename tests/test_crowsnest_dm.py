@@ -113,3 +113,14 @@ def test_deliver_preview_needs_you_and_result(monkeypatch):
     texts = [t for t, _ in owner.sent]
     assert texts[0].startswith("📝 **Ready to submit**") and owner.sent[0][1] is not None   # no files: no image DM
     assert any("❓ **SAT score**" in t for t in texts) and texts[-1].startswith("✅ **Acme**")
+
+
+def test_deliver_board_health(monkeypatch):
+    fake = FakeBridge([SimpleNamespace(id=4, kind="board_health", payload={
+        "down": [{"company": "acme", "name": "Acme", "problem": "0 jobs 2 scans in a row"}],
+        "recovered": [{"company": "globex", "name": "Globex"}]})])
+    monkeypatch.setattr(crowsnest, "bridge", fake)
+    owner = Owner()
+    assert asyncio.run(crowsnest.deliver(owner)) == 1 and fake.delivered == [4]
+    [(text, _)] = owner.sent
+    assert "**Acme** is down: 0 jobs 2 scans in a row" in text and "**Globex** is back" in text
