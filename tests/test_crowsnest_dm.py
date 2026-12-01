@@ -124,3 +124,15 @@ def test_deliver_board_health(monkeypatch):
     assert asyncio.run(crowsnest.deliver(owner)) == 1 and fake.delivered == [4]
     [(text, _)] = owner.sent
     assert "**Acme** is down: 0 jobs 2 scans in a row" in text and "**Globex** is back" in text
+
+
+def test_deliver_tracker_status(monkeypatch):
+    fake = FakeBridge([SimpleNamespace(id=5, kind="tracker_status", payload={
+        "updated": [{"company": "Stripe", "role": "SWE", "old": "Applied", "new": "Interviewing",
+                     "subject": "Next steps"}],
+        "unmatched": [{"company": "Apple", "kind": "rejection", "why": "not on the tracker", "subject": "Update"}]})])
+    monkeypatch.setattr(crowsnest, "bridge", fake)
+    owner = Owner()
+    assert asyncio.run(crowsnest.deliver(owner)) == 1
+    [(text, _)] = owner.sent
+    assert "**Stripe**: SWE: Applied → **Interviewing**" in text and "**Apple** (rejection): not on the tracker" in text

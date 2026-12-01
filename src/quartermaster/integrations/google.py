@@ -19,6 +19,7 @@ from __future__ import annotations
 import base64
 import html
 import json
+import logging
 import re
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
@@ -26,6 +27,8 @@ from typing import Any
 
 from ..config import Settings
 from . import accounts as _acct
+
+log = logging.getLogger(__name__)
 
 SERVICE_SCOPES = {
     "calendar": "https://www.googleapis.com/auth/calendar",
@@ -176,6 +179,21 @@ def _gmail(creds):
     from googleapiclient.discovery import build
 
     return build("gmail", "v1", credentials=creds, cache_discovery=False)
+
+
+def gmail_clients(settings: Settings) -> dict[str, object]:
+    """label -> a Gmail API client, for every account granted Gmail (read-only
+    by scope). For Crow's Nest's nightly status-mail chore; an account whose
+    token is refused is left out (logged), never fatal."""
+    out: dict[str, object] = {}
+    for label in accounts(settings):
+        if "gmail" not in account_services(settings, label):
+            continue
+        try:
+            out[label] = _gmail(_credentials(settings, label))
+        except GoogleError as exc:
+            log.warning("gmail %s left out: %s", label, exc)
+    return out
 
 
 def resolve_accounts(settings: Settings, account: str | None, service: str) -> list[str]:

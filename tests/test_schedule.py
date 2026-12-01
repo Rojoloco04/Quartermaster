@@ -84,3 +84,14 @@ def test_service_task_runs_windowless_forever_and_once():
     exec_ = root.find("t:Actions/t:Exec", ns)
     assert exec_.find("t:Command", ns).text.endswith("pythonw.exe")
     assert exec_.find("t:Arguments", ns).text == "-m quartermaster.cli serve"
+
+
+def test_jobmail_runs_at_0320_only_with_crowsnest(settings, monkeypatch):
+    from quartermaster.ops import schedule
+
+    monkeypatch.setattr(schedule, "crowsnest_installed", lambda: True)
+    task = next(t for t in build_tasks(settings, "daily") if t.name == schedule.JOBMAIL_TASK)
+    assert task.command[-1] == "jobmail" and task.schedule_args == ["/sc", "daily", "/st", "03:20"]
+    monkeypatch.setattr(schedule, "crowsnest_installed", lambda: False)
+    assert not any(t.name == schedule.JOBMAIL_TASK for t in build_tasks(settings, "daily"))
+    assert schedule.JOBMAIL_TASK in TASKS          # removed with the rest either way

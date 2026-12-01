@@ -589,6 +589,29 @@ def cmd_queue(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_jobmail(args: argparse.Namespace) -> int:
+    """Crow's Nest's nightly status mail: application emails in the owner's
+    Gmail (read-only) and Crow's Nest's own inbox -> the tracker's Status."""
+    try:
+        from crowsnest import bridge as crowsnest_bridge
+    except ImportError:
+        print("Crow's Nest isn't installed in this venv; nothing to do.")
+        return 0
+    from .integrations import google
+
+    settings = load_settings()
+    try:
+        line = crowsnest_bridge.check_status_mail(google.gmail_clients(settings), days=args.days,
+                                                  dry_run=args.dry_run)
+    except Exception as exc:  # noqa: BLE001 - unattended: report, don't vanish
+        log.exception("jobmail failed")
+        print(f"Job mail failed: {exc}")
+        return 1
+    log.info("jobmail: %s", line)
+    print(line)
+    return 1 if "errors:" in line else 0
+
+
 def cmd_schedule(args: argparse.Namespace) -> int:
     from .ops import schedule
 
@@ -601,7 +624,9 @@ def cmd_schedule(args: argparse.Namespace) -> int:
             f"Chores, daily: Notion sync {schedule.SYNC_TIME}, reconcile {schedule.RECONCILE_TIME}, "
             f"Claude page tidy ({schedule.TIDY_DAY}) {schedule.TIDY_TIME}, "
             f"digest ({args.digest_cadence}) {schedule.DIGEST_TIME}, vault push {schedule.PUSH_TIME}, "
-            f"game server backup {schedule.BACKUP_TIME}. "
+            f"game server backup {schedule.BACKUP_TIME}"
+            + (f", Crow's Nest job mail {schedule.JOBMAIL_TIME}" if schedule.crowsnest_installed() else "")
+            + ". "
             f"Their DMs are held; the bot sends them at {int(settings.prefs['digest']['hour']):02d}:00."
         )
     elif args.action == "remove":
@@ -760,6 +785,10 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("backup", help="zip the game servers' worlds and saves to the backup drive").set_defaults(
         func=cmd_backup
     )
+    p_jobmail = sub.add_parser("jobmail", help="Crow's Nest: application emails -> the job tracker's Status")
+    p_jobmail.add_argument("--days", type=int, help="look back this many days (default: Crow's Nest's)")
+    p_jobmail.add_argument("--dry-run", action="store_true", help="classify and match, write nothing")
+    p_jobmail.set_defaults(func=cmd_jobmail)
 
     p_mc = sub.add_parser("minecraft", help="the Paper server friends reach over Tailscale")
     p_mc.add_argument("action", nargs="?", default="status", choices=["status", "setup", "start", "stop", "cmd", "op"])

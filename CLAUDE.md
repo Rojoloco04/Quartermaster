@@ -250,8 +250,10 @@ exits 0.
 
 **Scheduled tasks** (logged-in only): the service at logon, then the night
 chores five minutes apart (`schedule.py`): Notion sync 03:00, reconcile 03:05,
-Claude page tidy Sundays 03:10, digest 03:15 (daily or weekly), vault push
-03:30, game server backup 03:35. In the log the sync takes ~10s, reconcile
+Claude page tidy Sundays 03:10, digest 03:15 (daily or weekly), Crow's Nest
+job mail 03:20 (only when that package is installed: `qm jobmail` hands
+Crow's Nest the read-only Gmail clients, it reads application emails and
+moves the tracker's Status), vault push 03:30, game server backup 03:35. In the log the sync takes ~10s, reconcile
 ~45s, the digest ~2 min, so each finishes before the next reads its output.
 
 **Night chores, morning DMs** (`discord_bot/held.py`). The model-using jobs run
@@ -617,7 +619,7 @@ installed in this venv (`pip install -e <its path>`, never a dependency in
 pyproject: the path and the package are private), the approvals loop
 delivers its notices by day (held-DM rule: nothing before `digest.hour`) and
 relays presses to `crowsnest.bridge`. Not installed: every function is a
-no-op. Five kinds:
+no-op. Six kinds:
 - **matches**: one DM per job, Apply / Skip / Open.
 - **preview**: the filled form (screenshots, every field and its value),
   Submit / Cancel. Submit is the second yes: Crow's Nest clicks the form's
@@ -629,6 +631,8 @@ no-op. Five kinds:
 - **result**: submitted, or why not.
 - **board_health**: a job board went down (errors, or no jobs) or came back;
   once per change.
+- **tracker_status**: the nightly job mail moved tracker rows (an interview,
+  a rejection), and the application emails it couldn't place.
 
 Buttons and selects are `DynamicItem`s (`crowsnest.DYNAMIC_ITEMS`) keyed in
 `custom_id`, registered in `setup_hook`, so they work across restarts. Only

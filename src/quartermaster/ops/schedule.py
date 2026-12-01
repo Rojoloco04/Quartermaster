@@ -31,7 +31,8 @@ RECONCILE_TASK = "Quartermaster Reconcile"
 PUSH_TASK = "Quartermaster Vault Push"
 BACKUP_TASK = "Quartermaster Server Backup"
 SERVICE_TASK = "Quartermaster Service"
-TASKS = (SERVICE_TASK, SYNC_TASK, TIDY_TASK, DIGEST_TASK, RECONCILE_TASK, PUSH_TASK, BACKUP_TASK)
+JOBMAIL_TASK = "Quartermaster Job Mail"
+TASKS = (SERVICE_TASK, SYNC_TASK, TIDY_TASK, DIGEST_TASK, RECONCILE_TASK, PUSH_TASK, BACKUP_TASK, JOBMAIL_TASK)
 # Tasks earlier versions registered: deleted by install and remove. The
 # presale check was folded into the daily digest on 2026-10-03.
 RETIRED_TASKS = ("Quartermaster Presale Check",)
@@ -53,6 +54,9 @@ RECONCILE_TIME = "03:05"
 TIDY_DAY, TIDY_TIME = "SUN", "03:10"
 # Built and archived now, delivered by the bot at digest.hour.
 DIGEST_TIME = "03:15"
+# Crow's Nest (optional package): application emails -> the job tracker's
+# Status column. One Haiku call per dozen emails; its DM is held like the rest.
+JOBMAIL_TIME = "03:20"
 # The git remote is the vault's only backup. After the others, so one commit
 # carries the previous day plus this morning's reconcile and digest.
 PUSH_TIME = "03:30"
@@ -98,7 +102,14 @@ def build_tasks(settings: Settings, digest_cadence: str) -> list[ScheduledTask]:
         ScheduledTask(RECONCILE_TASK, _job("reconcile"), ["/sc", "daily", "/st", RECONCILE_TIME]),
         ScheduledTask(PUSH_TASK, _job("push"), ["/sc", "daily", "/st", PUSH_TIME]),
         ScheduledTask(BACKUP_TASK, _job("backup"), ["/sc", "daily", "/st", BACKUP_TIME]),
-    ]
+    ] + ([ScheduledTask(JOBMAIL_TASK, _job("jobmail"), ["/sc", "daily", "/st", JOBMAIL_TIME])]
+         if crowsnest_installed() else [])
+
+
+def crowsnest_installed() -> bool:
+    import importlib.util
+
+    return importlib.util.find_spec("crowsnest") is not None
 
 
 def _user() -> str:

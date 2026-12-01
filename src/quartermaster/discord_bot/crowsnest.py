@@ -8,7 +8,7 @@ is a no-op. Nothing personal lives on this side: notices arrive at run time
 from Crow's Nest and go straight to the owner's DMs; this repo has only the
 rendering.
 
-Five kinds of notice:
+Six kinds of notice:
 - ``matches``: one DM per job, Apply / Skip / Open.
 - ``preview``: the filled form (screenshots + every field and its value),
   Submit / Cancel. Submit is the second yes: Crow's Nest clicks the form's
@@ -20,6 +20,8 @@ Five kinds of notice:
 - ``result``: submitted, or why not.
 - ``board_health``: a job board stopped answering (or returns nothing), or
   came back. Sent once per change, not every scan.
+- ``tracker_status``: the nightly status mail moved tracker rows (an
+  interview, a rejection), and the emails it couldn't place.
 
 Buttons and selects are ``DynamicItem``s keyed in ``custom_id``, so a press
 still works after the bot restarts (a plain ``View`` forgets its buttons).
@@ -304,8 +306,20 @@ async def _send_board_health(owner, p: dict) -> None:
         await owner.send(part)
 
 
+async def _send_tracker_status(owner, p: dict) -> None:
+    lines = ["📬 **Application updates**"]
+    for u in p.get("updated", []):
+        lines.append(f"• **{u['company']}**: {u['role']}: {u.get('old') or '(empty)'} → **{u['new']}**"
+                     f"\n-# {u.get('subject', '')}")
+    for u in p.get("unmatched", []):
+        lines.append(f"• ❔ **{u['company']}** ({u['kind']}): {u.get('why', '')}. Tell me which row, or to add it."
+                     f"\n-# {u.get('subject', '')}")
+    for part in _chunks(lines):
+        await owner.send(part)
+
+
 SENDERS = {"matches": _send_matches, "preview": _send_preview, "needs_you": _send_needs_you,
-           "result": _send_result, "board_health": _send_board_health}
+           "result": _send_result, "board_health": _send_board_health, "tracker_status": _send_tracker_status}
 
 
 async def deliver(owner: discord.abc.Messageable) -> int:
