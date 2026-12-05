@@ -11,6 +11,9 @@ Do, see your Last.fm listening, and edit Notion. Changes to Notion pages outside
 `Claude` page wait for your Confirm in Discord.
 
 - "stop" cancels a reply; "start fresh" begins a new conversation.
+- Reply to any of its DMs (notices included) with "yes add it" and it knows
+  what you mean: each DM comes with the chat's last 12 messages and the one
+  you replied to (`chat.context_messages` in `System/config.toml`).
 - "stop telling me about X" mutes it for good (`System/muted.md`).
 - Correct it and it remembers the lesson. Settle a decision and it logs what and
   why in `facts/decisions.md`. "Change your tone to X" changes how it talks.
