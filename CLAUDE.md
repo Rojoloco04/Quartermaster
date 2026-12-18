@@ -191,7 +191,7 @@ src/quartermaster/
 │   ├── game_backup.py   daily: zip each game server's world/saves to the backup drive (F:)
 │   └── dev_queue.py     the owner's queue of changes to this code (worked in Claude Code)
 ├── integrations/        google, microsoft (OAuth; shared accounts.py), notion (REST),
-│                        claude_page (scoped writes), ticketmaster, lastfm
+│                        claude_page (scoped writes), ticketmaster, listenbrainz
 └── mcp_servers/         MCP servers over stdio (`qm mcp <name>`); not `mcp/`, which would
                          read as the `mcp` library (same reason `discord_bot/` isn't `discord/`)
 vault-template/          copied into a new vault by `qm init`
@@ -308,7 +308,7 @@ pipe and vanished once already.
 | --- | --- | --- | --- | --- |
 | `cwd` | vault | `workspace("public")` | `workspace("public")` | `workspace("digest")` |
 | `tools` | vault + research + Skill | `[]` | `[]` | `[]` |
-| MCP | google, microsoft, lastfm, qm, crowsnest (if installed) | none | none | none |
+| MCP | google, microsoft, listenbrainz, qm, crowsnest (if installed) | none | none | none |
 | session | shared with CLI | none (one turn per mention) | none | none |
 | enabled | yes | yes (guild chat only) | yes | yes |
 
@@ -629,7 +629,10 @@ pyproject: the path and the package are private), the approvals loop
 delivers its notices by day (held-DM rule: nothing before `digest.hour`) and
 relays presses to `crowsnest.bridge`. Not installed: every function is a
 no-op. Seven kinds:
-- **matches**: one DM per job, Apply / Skip / Open.
+- **matches**: one DM per job, Apply / Skip / Closed / ⭐ / Open. Closed
+  (`gone`) is for a posting already taken down: removed like Skip but never
+  read as a no. ⭐ opens a box for an optional reason and puts a star line
+  under the job; it decides nothing (Crow's Nest keeps it for learning).
 - **preview**: the filled form (screenshots, every field and its value),
   Submit / Cancel. Submit is the second yes: Crow's Nest clicks the form's
   submit only after it. The button carries the preview number, so a press on
@@ -896,10 +899,15 @@ outside both repos.
   `list_tasks` expands checklist steps; they often hold a task's real content.
   **Never list `openid`/`profile`/`offline_access` in scopes** — MSAL adds them
   and raises `ValueError` if told twice.
-- **Last.fm** — public data, an API key and a username (no OAuth): the
-  digest's top artists (12 months and all time, 5+ plays) and the owner's
-  `lastfm` tools (top artists/tracks by period). An act Last.fm doesn't
-  rank yet matches by being named in `facts/interests.md`.
+- **ListenBrainz** — public statistics, a username only (`LISTENBRAINZ_USER`;
+  no key, no OAuth): the digest's top artists (last year and all time, 5+
+  plays) and the owner's `listenbrainz` tools (top artists/tracks by range;
+  Last.fm's period names still accepted). An act it doesn't rank yet
+  matches by being named in `facts/interests.md`. Stats are computed by
+  ListenBrainz in batches, so a new account answers 204 (empty) until its
+  first run. It replaced Last.fm on 2026-12-17: from 2026-12-01 Last.fm
+  refused every read call (error 33, "Pro Required") unless the key's owner
+  pays for Pro.
 
 ## Environment gotchas (each cost real time)
 

@@ -20,7 +20,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Iterator
 
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 9
 
 SCHEMA = """
 -- One row per mirrored Notion page. Lets the daily pull skip unchanged pages
@@ -124,6 +124,7 @@ CREATE TABLE IF NOT EXISTS crowsnest_messages (
     job        TEXT,
     pos        INTEGER,
     status     TEXT,
+    fav        TEXT,             -- starred: the owner's reason ('' for none); NULL if not starred
     PRIMARY KEY (message_id, key)
 );
 CREATE INDEX IF NOT EXISTS idx_crowsnest_messages_key ON crowsnest_messages(key);
@@ -177,7 +178,8 @@ def _add_missing_columns(conn: sqlite3.Connection) -> None:
             conn.execute(f"ALTER TABLE listings ADD COLUMN {column} TEXT")
     # v8: grouped Crow's Nest match messages.
     have = {r[1] for r in conn.execute("PRAGMA table_info(crowsnest_messages)")}
-    for column, kind in (("item", "TEXT"), ("job", "TEXT"), ("pos", "INTEGER"), ("status", "TEXT")):
+    for column, kind in (("item", "TEXT"), ("job", "TEXT"), ("pos", "INTEGER"), ("status", "TEXT"),
+                         ("fav", "TEXT")):   # v9: the star
         if column not in have:
             conn.execute(f"ALTER TABLE crowsnest_messages ADD COLUMN {column} {kind}")
 

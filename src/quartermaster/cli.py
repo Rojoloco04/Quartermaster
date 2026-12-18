@@ -171,8 +171,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         ("GOOGLE_CLIENT_SECRET", settings.google_client_secret, "calendar + gmail"),
         ("MS_CLIENT_ID", settings.microsoft_client_id, "to do"),
         ("TICKETMASTER_API_KEY", settings.ticketmaster_api_key, "events"),
-        ("LASTFM_API_KEY", settings.lastfm_api_key, "taste signal"),
-        ("LASTFM_USER", settings.lastfm_user, "taste signal"),
+        ("LISTENBRAINZ_USER", settings.listenbrainz_user, "taste signal"),
         ("KLIPY_API_KEY", settings.klipy_api_key, "optional - gif search"),
     ]
     try:

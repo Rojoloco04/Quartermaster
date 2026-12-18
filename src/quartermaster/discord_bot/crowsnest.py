@@ -9,7 +9,9 @@ from Crow's Nest and go straight to the owner's DMs; this repo has only the
 rendering.
 
 Seven kinds of notice:
-- ``matches``: one DM per job, Apply / Skip / Open.
+- ``matches``: one DM per job, Apply / Skip / Closed / ⭐ / Open (Closed: the
+  posting was already taken down; removed like Skip, never read as a no. ⭐:
+  a strong match, with an optional reason; kept for learning, decides nothing).
 - ``preview``: the filled form (screenshots + every field and its value),
   Submit / Cancel. Submit is the second yes: Crow's Nest clicks the form's
   submit control only after it. The button carries the preview number, so a
@@ -119,13 +121,17 @@ def render(job: dict) -> str:
     return "\n".join(lines)[:LIMIT]
 
 
-class DecideButton(discord.ui.DynamicItem[discord.ui.Button], template=r"cn:(?P<action>apply|skip):(?P<uid>.+)"):
-    """Apply or Skip for one job. Only the owner can press (it's their DM anyway).
-    In a grouped message ``label`` numbers it ("Apply 2") and ``row`` puts it on its job's row."""
+class DecideButton(discord.ui.DynamicItem[discord.ui.Button], template=r"cn:(?P<action>apply|skip|gone):(?P<uid>.+)"):
+    """Apply, Skip or Closed for one job. Only the owner can press (it's their DM anyway).
+    Closed ("gone") is for a posting already taken down: removed like Skip, but
+    not counted as a no. In a grouped message ``label`` numbers it ("Apply 2")
+    and ``row`` puts it on its job's row."""
+
+    LABELS = {"apply": "Apply", "skip": "Skip", "gone": "Closed"}
 
     def __init__(self, action: str, uid: str, label: str | None = None, row: int | None = None):
         style = discord.ButtonStyle.success if action == "apply" else discord.ButtonStyle.secondary
-        super().__init__(discord.ui.Button(label=label or action.title(), style=style,
+        super().__init__(discord.ui.Button(label=label or self.LABELS[action], style=style,
                                            custom_id=f"cn:{action}:{uid}"[:100]), row=row)
         self.action, self.uid = action, uid
 
@@ -142,18 +148,18 @@ class DecideButton(discord.ui.DynamicItem[discord.ui.Button], template=r"cn:(?P<
         if interaction.message is not None and _group_items(settings, interaction.message.id):
             await _decide_in_group(interaction, settings, self.uid, self.action)
             return
-        if self.action == "skip":
-            await _skip(interaction, self.uid)
+        if self.action in ("skip", "gone"):
+            await _skip(interaction, self.uid, self.action)
             return
         await _relay(interaction, bridge.decide, self.uid, self.action, mark="✅ ")
 
 
-async def _skip(interaction: discord.Interaction, uid: str) -> None:
-    """Skip: recorded, then the match is deleted (and its scan's header, if it was the last)."""
+async def _skip(interaction: discord.Interaction, uid: str, action: str = "skip") -> None:
+    """Skip or Closed: recorded, then the match is deleted (and its scan's header, if it was the last)."""
     try:
-        await asyncio.to_thread(bridge.decide, uid, "skip")
+        await asyncio.to_thread(bridge.decide, uid, action)
     except Exception as exc:  # noqa: BLE001 - say it failed rather than leave the button dead
-        log.exception("crowsnest decide(%r, 'skip') failed", uid)
+        log.exception("crowsnest decide(%r, %r) failed", uid, action)
         content = interaction.message.content if interaction.message else ""
         await interaction.edit_original_response(content=f"{content}\n⚠️ Couldn't record that: {exc}"[-2000:],
                                                  view=None)
@@ -195,35 +201,101 @@ def _compact_lines(n: int, job: dict) -> str:
     return f"**{n}** · **{job['score']}** {job['title']}" + (f"\n-# {sub}" if sub else "")
 
 
-def render_group(items: list[tuple[int, dict, str | None]]) -> str:
-    """``items``: (pos, job, status line or None), in order."""
+def render_group(items: list[tuple]) -> str:
+    """``items``: (pos, job, status line or None[, star reason or None]), in order."""
     lines = [f"🏢 **{items[0][1]['company_name']}**"]
-    for pos, job, status in items:
+    for pos, job, status, *rest in items:
         lines.append(_compact_lines(pos + 1, job))
+        if rest and rest[0] is not None:
+            lines.append(_star_line(rest[0]))
         if status:
             lines.append(status)
     return "\n".join(lines)[:2000]
 
 
-def group_view(items: list[tuple[int, dict, str | None]]) -> discord.ui.View:
-    """Apply / Skip / Open on one row per job still waiting on a decision."""
+def group_view(items: list[tuple]) -> discord.ui.View:
+    """Apply / Skip / Closed / ⭐ / Open on one row per job still waiting on a decision."""
     view = discord.ui.View(timeout=None)
-    for row, (pos, job, status) in enumerate(items):
+    for row, (pos, job, status, *_) in enumerate(items):
         if status:
             continue
         n = pos + 1
         view.add_item(DecideButton("apply", job["uid"], label=f"Apply {n}", row=row))
         view.add_item(DecideButton("skip", job["uid"], label=f"Skip {n}", row=row))
+        view.add_item(DecideButton("gone", job["uid"], label=f"Closed {n}", row=row))
+        view.add_item(FavoriteButton(job["uid"], label=f"⭐ {n}", row=row))
         if job.get("url"):
             view.add_item(discord.ui.Button(label=f"Open {n}", style=discord.ButtonStyle.link, url=job["url"],
                                             row=row))
     return view
 
 
+class FavoriteModal(discord.ui.Modal):
+    def __init__(self, uid: str):
+        super().__init__(title="Favorite")
+        self.uid = uid
+        self.why = discord.ui.TextInput(label="Why is it a favorite? (optional)", style=discord.TextStyle.paragraph,
+                                        required=False, max_length=500,
+                                        placeholder="The team, the work, the pay... anything that made it stand out")
+        self.add_item(self.why)
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        await interaction.response.defer()
+        await _star(interaction, self.uid, str(self.why.value or "").strip())
+
+
+class FavoriteButton(discord.ui.DynamicItem[discord.ui.Button], template=r"cn:fav:(?P<uid>.+)"):
+    """⭐: a strong match. Opens a box for an optional reason."""
+
+    def __init__(self, uid: str, label: str | None = None, row: int | None = None):
+        super().__init__(discord.ui.Button(label=label or "⭐", style=discord.ButtonStyle.primary,
+                                           custom_id=f"cn:fav:{uid}"[:100]), row=row)
+        self.uid = uid
+
+    @classmethod
+    async def from_custom_id(cls, interaction: discord.Interaction, item: discord.ui.Button, match: re.Match[str], /):
+        return cls(match["uid"])
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        return _is_owner(interaction)
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        await interaction.response.send_modal(FavoriteModal(self.uid))
+
+
+def _star_line(why: str | None) -> str:
+    return "⭐ **Favorite**" + (f": {why}" if why else "")
+
+
+async def _star(interaction: discord.Interaction, uid: str, why: str) -> None:
+    """Record the star, then show it under the job (Apply / Skip stay)."""
+    try:
+        await asyncio.to_thread(bridge.favorite, uid, why)
+    except Exception as exc:  # noqa: BLE001 - say it failed rather than pretend
+        log.exception("crowsnest favorite(%r) failed", uid)
+        await interaction.followup.send(f"⚠️ Couldn't save the favorite: {exc}", ephemeral=True)
+        return
+    settings = getattr(interaction.client, "settings", None)
+    msg = interaction.message
+    if msg is None:
+        return
+    if _group_items(settings, msg.id):
+        _q(settings, "UPDATE crowsnest_messages SET fav = ? WHERE message_id = ? AND item = ? AND job IS NOT NULL",
+           (why, msg.id, uid))
+        await _refresh_group(interaction.channel, settings, msg.id)
+        return
+    lines = [line for line in (msg.content or "").splitlines() if not line.startswith("⭐")]
+    keep = next((i for i, line in enumerate(lines) if line.startswith(_STATUS_MARKS)), len(lines))
+    lines.insert(keep, _star_line(why))       # above any status line, so an applied edit keeps it
+    await msg.edit(content="\n".join(lines)[:2000])
+
+
 def view_for(job: dict) -> discord.ui.View:
     view = discord.ui.View(timeout=None)
     view.add_item(DecideButton("apply", job["uid"]))
     view.add_item(DecideButton("skip", job["uid"]))
+    view.add_item(DecideButton("gone", job["uid"]))
+    view.add_item(FavoriteButton(job["uid"]))
     if job.get("url"):
         view.add_item(discord.ui.Button(label="Open", style=discord.ButtonStyle.link, url=job["url"]))
     return view
@@ -460,10 +532,11 @@ def _record_job(settings, msg, job: dict, batch: str, pos: int) -> None:
             json.dumps(job) if uid == job["uid"] else None))
 
 
-def _group_items(settings, message_id: int) -> list[tuple[int, dict, str | None]]:
-    """A grouped message's jobs still in it, or [] for any other message."""
-    return [(pos, json.loads(job), status) for pos, job, status in
-            _q(settings, "SELECT pos, job, status FROM crowsnest_messages WHERE message_id = ? AND job IS NOT NULL"
+def _group_items(settings, message_id: int) -> list[tuple[int, dict, str | None, str | None]]:
+    """A grouped message's jobs still in it, or [] for any other message:
+    (pos, job, status, star reason or None)."""
+    return [(pos, json.loads(job), status, fav) for pos, job, status, fav in
+            _q(settings, "SELECT pos, job, status, fav FROM crowsnest_messages WHERE message_id = ? AND job IS NOT NULL"
                          " ORDER BY pos", (message_id,))]
 
 
@@ -489,7 +562,7 @@ async def _decide_in_group(interaction: discord.Interaction, settings, uid: str,
     except Exception as exc:  # noqa: BLE001 - say it failed rather than leave the button dead
         log.exception("crowsnest decide(%r, %r) failed", uid, action)
         line, ok = f"⚠️ Couldn't record that: {exc}", False
-    if ok and action == "skip":
+    if ok and action in ("skip", "gone"):
         batches = _batches_of(settings, [msg.id])
         _q(settings, "DELETE FROM crowsnest_messages WHERE message_id = ? AND item = ?", (msg.id, uid))
         await _refresh_group(interaction.channel, settings, msg.id)
@@ -663,7 +736,7 @@ async def deliver(owner: discord.abc.Messageable, settings=None) -> int:
     return sent
 
 
-DYNAMIC_ITEMS = (DecideButton, SubmitButton, AnswerSelect, AnswerButton)
+DYNAMIC_ITEMS = (DecideButton, FavoriteButton, SubmitButton, AnswerSelect, AnswerButton)
 
 
 def status() -> str | None:

@@ -49,7 +49,7 @@ blocks the commit. This repo is public and git history is permanent.
 ## Status
 
 **v1.0.0**, complete and running daily: the Notion mirror, the Discord bot
-and moderation, Google, Microsoft To Do and Last.fm, the daily digest, the
+and moderation, Google, Microsoft To Do and ListenBrainz, the daily digest, the
 service and night chores, backups, game servers over Tailscale, and the
 knowledge upkeep (lessons, decisions, reconcile, Notion hygiene). Things get
 added as they're wanted; [docs/IDEAS.md](docs/IDEAS.md) lists possibilities.

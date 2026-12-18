@@ -7,7 +7,7 @@ What it does and how to use it. `CLAUDE.md` covers how it works inside.
 DM the bot on Discord, use the **Chat** page in `qm web`, or run `claude` in the
 vault: all three are the same conversation. It can read and write your vault,
 search the web, manage Google Calendar, read Gmail, read and edit Microsoft To
-Do, see your Last.fm listening, and edit Notion. Changes to Notion pages outside its own
+Do, see your ListenBrainz listening, and edit Notion. Changes to Notion pages outside its own
 `Claude` page wait for your Confirm in Discord.
 
 - "stop" cancels a reply; "start fresh" begins a new conversation.

@@ -200,7 +200,7 @@ def test_a_busy_company_is_grouped_five_to_a_message(tmp_path, monkeypatch):
     assert texts[1].startswith("**88** · **Acme**")    # under COMPACT_AT: the usual message
     first = next(m for m in owner.dm_channel.messages.values() if m.content.startswith("🏢 **Globex**"))
     assert "**1** · **89** Firmware Engineer 1" in first.content and "Firmware Engineer 6" not in first.content
-    assert len(_buttons(first)) == 10 and "cn:skip:globex:3" in _buttons(first)
+    assert len(_buttons(first)) == 20 and "cn:fav:globex:3" in _buttons(first)   # Apply, Skip, Closed, star x5
 
 
 def test_skip_and_apply_change_only_that_job(tmp_path, monkeypatch):
@@ -231,3 +231,56 @@ def test_a_group_with_nothing_left_is_deleted(tmp_path, monkeypatch):
     for uid in ("globex:1", "globex:2", "globex:3"):
         _press_in_group(owner, settings, group, uid, "skip")
     assert owner.dm_channel.messages == {}
+
+
+def test_closed_removes_the_job_like_skip(tmp_path, monkeypatch):
+    owner, settings = Owner(), _settings(tmp_path)
+    fake = _deliver(monkeypatch, owner, settings,
+                    SimpleNamespace(id=1, kind="matches", payload={"jobs": GLOBEX[:3], "more": {}}))
+    group = next(m for m in owner.dm_channel.messages.values() if m.content.startswith("🏢"))
+    assert "cn:gone:globex:1" in _buttons(group)
+    _press_in_group(owner, settings, group, "globex:1", "gone")
+    assert fake.decided == [("globex:1", "gone")] and "Firmware Engineer 1" not in group.content
+
+
+def _star(owner, settings, msg, uid, why):
+    sent = []
+
+    async def followup(text, **kw):
+        sent.append(text)
+
+    interaction = SimpleNamespace(client=SimpleNamespace(settings=settings), message=msg, channel=owner.dm_channel,
+                                  followup=SimpleNamespace(send=followup))
+    asyncio.run(crowsnest._star(interaction, uid, why))
+    return sent
+
+
+class StarBridge(FakeBridge):
+    def favorite(self, uid, why=""):
+        self.starred = (uid, why)
+        return "Favorite"
+
+
+def test_a_star_shows_under_its_job_and_the_buttons_stay(tmp_path, monkeypatch):
+    owner, settings = Owner(), _settings(tmp_path)
+    _deliver(monkeypatch, owner, settings, SimpleNamespace(id=1, kind="matches", payload={"jobs": GLOBEX[:3], "more": {}}))
+    fake = StarBridge([])
+    monkeypatch.setattr(crowsnest, "bridge", fake)
+    group = next(m for m in owner.dm_channel.messages.values() if m.content.startswith("🏢"))
+    assert _star(owner, settings, group, "globex:2", "Real RTOS work") == []
+    assert fake.starred == ("globex:2", "Real RTOS work")
+    lines = group.content.splitlines()
+    assert lines[lines.index(next(x for x in lines if "Firmware Engineer 2" in x)) + 2] == "⭐ **Favorite**: Real RTOS work"
+    assert "cn:apply:globex:2" in _buttons(group)          # a star decides nothing
+
+
+def test_a_star_on_a_single_match_survives_the_applied_edit(tmp_path, monkeypatch):
+    owner, settings = Owner(), _settings(tmp_path)
+    _deliver(monkeypatch, owner, settings, SimpleNamespace(id=1, kind="matches", payload={"jobs": [JOB], "more": {}}))
+    monkeypatch.setattr(crowsnest, "bridge", StarBridge([]))
+    match = _match_msg(owner, "Firmware")
+    _star(owner, settings, match, "acme:1", "")
+    assert match.content.splitlines()[-1] == "⭐ **Favorite**"
+    _deliver(monkeypatch, owner, settings, SimpleNamespace(id=2, kind="applied", payload={
+        "uid": "acme:1", "applied": "2026-12-17", "application_ids": [], "by_hand": True}))
+    assert match.content.splitlines()[-2:] == ["⭐ **Favorite**", "✅ **Applied by hand** · Dec 17"]

@@ -1,5 +1,5 @@
 """What the owner likes, for deciding which listings are worth a line: the
-Last.fm top artists, and facts/interests.md (positives only)."""
+ListenBrainz top artists, and facts/interests.md (positives only)."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ import logging
 import re
 
 from ..config import Settings
-from ..integrations import lastfm
+from ..integrations import listenbrainz
 
 log = logging.getLogger(__name__)
 
@@ -27,26 +27,26 @@ def positive_interests(text: str) -> str:
 
 
 def artist_names(settings: Settings) -> set[str]:
-    """Last.fm top artist names, lowercased; empty if it's unset or fails
+    """ListenBrainz top artist names, lowercased; empty if it's unset or fails
     (interests.md still matches)."""
-    if not (settings.lastfm_api_key and settings.lastfm_user):
+    if not settings.listenbrainz_user:
         return set()
     try:
-        return lastfm.artist_names(settings)
+        return listenbrainz.artist_names(settings)
     except Exception as exc:  # noqa: BLE001 - interests.md still works
-        log.warning("taste: last.fm unavailable: %s", exc)
+        log.warning("taste: listenbrainz unavailable: %s", exc)
         return set()
 
 
 def top_artists_text(settings: Settings) -> str:
     """The same signal as prose, ranked, for the model picking events. Left
     out on failure: it's a filtering aid, not a digest section."""
-    if not (settings.lastfm_api_key and settings.lastfm_user):
+    if not settings.listenbrainz_user:
         return ""
     try:
-        return "Last.fm, last 12 months:\n" + lastfm.summary(settings)
+        return "ListenBrainz, last 12 months:\n" + listenbrainz.summary(settings)
     except Exception as exc:  # noqa: BLE001
-        log.warning("taste: last.fm top artists unavailable: %s", exc)
+        log.warning("taste: listenbrainz top artists unavailable: %s", exc)
         return ""
 
 
