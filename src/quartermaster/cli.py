@@ -24,7 +24,7 @@ from .knowledge import mutes
 
 log = logging.getLogger("quartermaster.cli")
 
-INTEGRATIONS = ("google", "microsoft")
+INTEGRATIONS = ("google", "microsoft", "spotify")
 TEMPLATE = REPO_ROOT / "vault-template"
 
 OK = "  ok   "
@@ -171,7 +171,8 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         ("GOOGLE_CLIENT_SECRET", settings.google_client_secret, "calendar + gmail"),
         ("MS_CLIENT_ID", settings.microsoft_client_id, "to do"),
         ("TICKETMASTER_API_KEY", settings.ticketmaster_api_key, "events"),
-        ("LISTENBRAINZ_USER", settings.listenbrainz_user, "taste signal"),
+        ("SPOTIFY_CLIENT_ID", settings.spotify_client_id, "taste signal"),
+        ("SPOTIFY_CLIENT_SECRET", settings.spotify_client_secret, "taste signal"),
         ("KLIPY_API_KEY", settings.klipy_api_key, "optional - gif search"),
     ]
     try:

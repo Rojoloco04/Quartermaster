@@ -1,5 +1,5 @@
 """What the owner likes, for deciding which listings are worth a line: the
-ListenBrainz top artists, and facts/interests.md (positives only)."""
+Spotify top artists, and facts/interests.md (positives only)."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ import logging
 import re
 
 from ..config import Settings
-from ..integrations import listenbrainz
+from ..integrations import spotify
 
 log = logging.getLogger(__name__)
 
@@ -27,26 +27,28 @@ def positive_interests(text: str) -> str:
 
 
 def artist_names(settings: Settings) -> set[str]:
-    """ListenBrainz top artist names, lowercased; empty if it's unset or fails
-    (interests.md still matches)."""
-    if not settings.listenbrainz_user:
+    """Spotify top artist names (all three time ranges), lowercased; empty if
+    no account is authorised or it fails (interests.md still matches)."""
+    labels = spotify.accounts(settings)
+    if not labels:
         return set()
     try:
-        return listenbrainz.artist_names(settings)
+        return spotify.top_artist_names(settings, labels[0])
     except Exception as exc:  # noqa: BLE001 - interests.md still works
-        log.warning("taste: listenbrainz unavailable: %s", exc)
+        log.warning("taste: spotify unavailable: %s", exc)
         return set()
 
 
 def top_artists_text(settings: Settings) -> str:
     """The same signal as prose, ranked, for the model picking events. Left
     out on failure: it's a filtering aid, not a digest section."""
-    if not settings.listenbrainz_user:
+    labels = spotify.accounts(settings)
+    if not labels:
         return ""
     try:
-        return "ListenBrainz, last 12 months:\n" + listenbrainz.summary(settings)
+        return "Spotify, about the last year:\n" + spotify.top_artists(settings, labels[0], "long_term", 30)
     except Exception as exc:  # noqa: BLE001
-        log.warning("taste: listenbrainz top artists unavailable: %s", exc)
+        log.warning("taste: spotify top artists unavailable: %s", exc)
         return ""
 
 

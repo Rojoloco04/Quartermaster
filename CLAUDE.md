@@ -191,7 +191,7 @@ src/quartermaster/
 │   ├── game_backup.py   daily: zip each game server's world/saves to the backup drive (F:)
 │   └── dev_queue.py     the owner's queue of changes to this code (worked in Claude Code)
 ├── integrations/        google, microsoft (OAuth; shared accounts.py), notion (REST),
-│                        claude_page (scoped writes), ticketmaster, listenbrainz
+│                        claude_page (scoped writes), ticketmaster, spotify (OAuth, accounts.py)
 └── mcp_servers/         MCP servers over stdio (`qm mcp <name>`); not `mcp/`, which would
                          read as the `mcp` library (same reason `discord_bot/` isn't `discord/`)
 vault-template/          copied into a new vault by `qm init`
@@ -308,7 +308,7 @@ pipe and vanished once already.
 | --- | --- | --- | --- | --- |
 | `cwd` | vault | `workspace("public")` | `workspace("public")` | `workspace("digest")` |
 | `tools` | vault + research + Skill | `[]` | `[]` | `[]` |
-| MCP | google, microsoft, listenbrainz, qm, crowsnest (if installed) | none | none | none |
+| MCP | google, microsoft, spotify, qm, crowsnest (if installed) | none | none | none |
 | session | shared with CLI | none (one turn per mention) | none | none |
 | enabled | yes | yes (guild chat only) | yes | yes |
 
@@ -899,15 +899,16 @@ outside both repos.
   `list_tasks` expands checklist steps; they often hold a task's real content.
   **Never list `openid`/`profile`/`offline_access` in scopes** — MSAL adds them
   and raises `ValueError` if told twice.
-- **ListenBrainz** — public statistics, a username only (`LISTENBRAINZ_USER`;
-  no key, no OAuth): the digest's top artists (last year and all time, 5+
-  plays) and the owner's `listenbrainz` tools (top artists/tracks by range;
-  Last.fm's period names still accepted). An act it doesn't rank yet
-  matches by being named in `facts/interests.md`. Stats are computed by
-  ListenBrainz in batches, so a new account answers 204 (empty) until its
-  first run. It replaced Last.fm on 2026-12-17: from 2026-12-01 Last.fm
-  refused every read call (error 33, "Pro Required") unless the key's owner
-  pays for Pro.
+- **Spotify** — read-only OAuth (`user-top-read user-library-read`, `qm auth
+  spotify <label>`); the redirect URI must match the app exactly:
+  `http://127.0.0.1:8765/callback`. The digest's top artists (every artist
+  in the top 50 of each of Spotify's three time ranges) and the owner's
+  `spotify` tools (top artists/tracks, saved tracks). Spotify's Personal tier
+  needs the app owner on Premium and allows the owner plus five listed users.
+  It covers Spotify listening only; an act it doesn't rank yet matches by
+  being named in `facts/interests.md`. History: Last.fm replaced it in 1.0.0
+  to cover every player, then refused reads without Pro from 2026-12-01;
+  ListenBrainz said it can't take new users; Spotify came back 2026-12-17.
 
 ## Environment gotchas (each cost real time)
 

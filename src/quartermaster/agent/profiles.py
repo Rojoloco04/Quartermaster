@@ -22,7 +22,7 @@ RESEARCH_TOOLS = ["WebSearch", "WebFetch"]
 
 # crowsnest (the job tracker) only where the optional Crow's Nest package is
 # installed: elsewhere its server would only start to say it can't.
-MCP_SERVERS = ("google", "microsoft", "listenbrainz", "qm") + (
+MCP_SERVERS = ("google", "microsoft", "spotify", "qm") + (
     ("crowsnest",) if importlib.util.find_spec("crowsnest") else ())
 
 

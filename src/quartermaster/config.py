@@ -147,7 +147,8 @@ class Settings:
     microsoft_tenant_id: str = "consumers"
     ticketmaster_api_key: str | None = None
     klipy_api_key: str | None = None
-    listenbrainz_user: str | None = None
+    spotify_client_id: str | None = None
+    spotify_client_secret: str | None = None
     prefs: dict = field(default_factory=dict)
 
     # --- Vault paths. Everything else asks here rather than joining strings. ---
@@ -268,6 +269,7 @@ def load_settings(vault_override: Path | None = None) -> Settings:
         microsoft_tenant_id=os.getenv("MS_TENANT_ID") or "consumers",
         ticketmaster_api_key=os.getenv("TICKETMASTER_API_KEY") or None,
         klipy_api_key=os.getenv("KLIPY_API_KEY") or None,
-        listenbrainz_user=os.getenv("LISTENBRAINZ_USER") or None,
+        spotify_client_id=os.getenv("SPOTIFY_CLIENT_ID") or None,
+        spotify_client_secret=os.getenv("SPOTIFY_CLIENT_SECRET") or None,
         prefs=prefs,
     )
