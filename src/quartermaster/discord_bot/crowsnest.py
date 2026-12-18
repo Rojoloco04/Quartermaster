@@ -8,7 +8,7 @@ is a no-op. Nothing personal lives on this side: notices arrive at run time
 from Crow's Nest and go straight to the owner's DMs; this repo has only the
 rendering.
 
-Six kinds of notice:
+Seven kinds of notice:
 - ``matches``: one DM per job, Apply / Skip / Open.
 - ``preview``: the filled form (screenshots + every field and its value),
   Submit / Cancel. Submit is the second yes: Crow's Nest clicks the form's
@@ -22,6 +22,16 @@ Six kinds of notice:
   came back. Sent once per change, not every scan.
 - ``tracker_status``: the nightly status mail moved tracker rows (an
   interview, a rejection), and the emails it couldn't place.
+- ``applied``: the owner applied by hand and said so in chat; nothing is
+  sent, the match DM is edited (below).
+
+The DM keeps itself tidy (the owner's call, 2026-12-17: what stays is the
+matches still waiting and the jobs applied to). Each message is recorded in
+state.db (``crowsnest_messages``) by what it's about. Skip deletes the match.
+An applied job, Submit gone through or applied by hand, keeps its match
+edited to say so (no buttons) and loses that fill's screenshots, previews and
+questions; the result isn't sent separately. A scan's header and "+K more"
+line go once every match under them is decided.
 
 Buttons and selects are ``DynamicItem``s keyed in ``custom_id``, so a press
 still works after the bot restarts (a plain ``View`` forgets its buttons).
@@ -32,11 +42,15 @@ notice stays pending in Crow's Nest until it's sent.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import os
 import re
+from datetime import date
 
 import discord
+
+from .. import db
 
 log = logging.getLogger(__name__)
 
@@ -46,6 +60,8 @@ except ImportError:  # pragma: no cover - depends on the install
     bridge = None
 
 LIMIT = 1900
+HISTORY = 300   # DMs searched for a match sent before messages were recorded
+_STATUS_MARKS = ("✅", "⏭️", "⚠️", "📨", "✖️")   # lines _relay appends under a DM
 
 
 def available() -> bool:
@@ -104,11 +120,13 @@ def render(job: dict) -> str:
 
 
 class DecideButton(discord.ui.DynamicItem[discord.ui.Button], template=r"cn:(?P<action>apply|skip):(?P<uid>.+)"):
-    """Apply or Skip for one job. Only the owner can press (it's their DM anyway)."""
+    """Apply or Skip for one job. Only the owner can press (it's their DM anyway).
+    In a grouped message ``label`` numbers it ("Apply 2") and ``row`` puts it on its job's row."""
 
-    def __init__(self, action: str, uid: str):
+    def __init__(self, action: str, uid: str, label: str | None = None, row: int | None = None):
         style = discord.ButtonStyle.success if action == "apply" else discord.ButtonStyle.secondary
-        super().__init__(discord.ui.Button(label=action.title(), style=style, custom_id=f"cn:{action}:{uid}"[:100]))
+        super().__init__(discord.ui.Button(label=label or action.title(), style=style,
+                                           custom_id=f"cn:{action}:{uid}"[:100]), row=row)
         self.action, self.uid = action, uid
 
     @classmethod
@@ -120,8 +138,86 @@ class DecideButton(discord.ui.DynamicItem[discord.ui.Button], template=r"cn:(?P<
 
     async def callback(self, interaction: discord.Interaction) -> None:
         await interaction.response.defer()
-        await _relay(interaction, bridge.decide, self.uid, self.action,
-                     mark="✅ " if self.action == "apply" else "⏭️ ")
+        settings = getattr(interaction.client, "settings", None)
+        if interaction.message is not None and _group_items(settings, interaction.message.id):
+            await _decide_in_group(interaction, settings, self.uid, self.action)
+            return
+        if self.action == "skip":
+            await _skip(interaction, self.uid)
+            return
+        await _relay(interaction, bridge.decide, self.uid, self.action, mark="✅ ")
+
+
+async def _skip(interaction: discord.Interaction, uid: str) -> None:
+    """Skip: recorded, then the match is deleted (and its scan's header, if it was the last)."""
+    try:
+        await asyncio.to_thread(bridge.decide, uid, "skip")
+    except Exception as exc:  # noqa: BLE001 - say it failed rather than leave the button dead
+        log.exception("crowsnest decide(%r, 'skip') failed", uid)
+        content = interaction.message.content if interaction.message else ""
+        await interaction.edit_original_response(content=f"{content}\n⚠️ Couldn't record that: {exc}"[-2000:],
+                                                 view=None)
+        return
+    settings = getattr(interaction.client, "settings", None)
+    msg = interaction.message
+    if msg is None:
+        return
+    batches = _batches_of(settings, [msg.id])
+    try:
+        await msg.delete()
+    except discord.NotFound:
+        pass
+    _forget(settings, msg.id)
+    for batch in batches:
+        await _tidy_batch(interaction.channel, settings, batch)
+
+
+# ---------------------------------------------------------------- grouped matches
+#
+# A company with COMPACT_AT or more matches in one scan (the biggest employers
+# post dozens) gets one message per GROUP_SIZE jobs instead of one each: two lines
+# a job and a row of numbered buttons (Discord allows five rows). Skip takes
+# the job out of the message, Apply and applied write a line under it; the
+# message is re-rendered from state.db each time and goes once it's empty.
+
+COMPACT_AT = 3
+GROUP_SIZE = 5
+REASON_CHARS = 110
+
+
+def _compact_lines(n: int, job: dict) -> str:
+    meta = " · ".join(x for x in (" / ".join((job.get("locations") or [])[:2]), job.get("level"),
+                                  job.get("posted_base")) if x)
+    reason = job.get("reason") or ""
+    if len(reason) > REASON_CHARS:
+        reason = reason[:REASON_CHARS].rstrip() + "…"
+    sub = " · ".join(x for x in (meta, reason) if x)
+    return f"**{n}** · **{job['score']}** {job['title']}" + (f"\n-# {sub}" if sub else "")
+
+
+def render_group(items: list[tuple[int, dict, str | None]]) -> str:
+    """``items``: (pos, job, status line or None), in order."""
+    lines = [f"🏢 **{items[0][1]['company_name']}**"]
+    for pos, job, status in items:
+        lines.append(_compact_lines(pos + 1, job))
+        if status:
+            lines.append(status)
+    return "\n".join(lines)[:2000]
+
+
+def group_view(items: list[tuple[int, dict, str | None]]) -> discord.ui.View:
+    """Apply / Skip / Open on one row per job still waiting on a decision."""
+    view = discord.ui.View(timeout=None)
+    for row, (pos, job, status) in enumerate(items):
+        if status:
+            continue
+        n = pos + 1
+        view.add_item(DecideButton("apply", job["uid"], label=f"Apply {n}", row=row))
+        view.add_item(DecideButton("skip", job["uid"], label=f"Skip {n}", row=row))
+        if job.get("url"):
+            view.add_item(discord.ui.Button(label=f"Open {n}", style=discord.ButtonStyle.link, url=job["url"],
+                                            row=row))
+    return view
 
 
 def view_for(job: dict) -> discord.ui.View:
@@ -260,53 +356,276 @@ def question_view(app: int, q: dict) -> discord.ui.View:
     return view
 
 
+# ---------------------------------------------------------------- keeping the DM tidy
+
+def _q(settings, sql: str, args: tuple = ()) -> list[tuple]:
+    """One statement on Quartermaster's state.db; nothing without settings (tests, no db)."""
+    path = getattr(settings, "db_path", None)
+    if path is None:
+        return []
+    try:
+        with db.session(path) as conn:
+            return [tuple(r) for r in conn.execute(sql, args).fetchall()]
+    except Exception:  # noqa: BLE001 - tidying is best effort; the DM itself already went
+        log.exception("crowsnest_messages: %s failed", sql.split()[0])
+        return []
+
+
+def _record(settings, msg, key: str, batch: str | None = None) -> None:
+    if getattr(msg, "id", None) is None or getattr(msg, "channel", None) is None:
+        return
+    _q(settings, "INSERT OR IGNORE INTO crowsnest_messages (message_id, channel_id, key, batch, sent_at)"
+                 " VALUES (?, ?, ?, ?, ?)", (msg.id, msg.channel.id, key, batch, db.utcnow()))
+
+
+def _forget(settings, message_id: int) -> None:
+    _q(settings, "DELETE FROM crowsnest_messages WHERE message_id = ?", (message_id,))
+
+
+def _batches_of(settings, message_ids: list[int]) -> list[str]:
+    marks = ",".join("?" * len(message_ids))
+    return [r[0] for r in _q(settings, f"SELECT DISTINCT batch FROM crowsnest_messages WHERE message_id IN ({marks})"
+                                       " AND batch IS NOT NULL", tuple(message_ids))] if message_ids else []
+
+
+class _DM:
+    """The owner's DM for one delivery: sends, and records what each message is about."""
+
+    def __init__(self, owner, settings=None):
+        self.owner, self.settings = owner, settings
+
+    async def send(self, content: str, *, keys: tuple[str, ...] = (), batch: str | None = None, **kw):
+        msg = await self.owner.send(content, **kw)
+        for key in keys:
+            _record(self.settings, msg, key, batch)
+        return msg
+
+    async def channel(self):
+        """The DM channel (for editing and deleting), or None when the owner can't give one."""
+        found = getattr(self.owner, "dm_channel", None)
+        if found is None and hasattr(self.owner, "create_dm"):
+            found = await self.owner.create_dm()
+        return found
+
+
+async def _delete(channel, settings, key: str) -> None:
+    """Delete every recorded DM under ``key`` (a fill's, or a scan's header)."""
+    for (message_id,) in _q(settings, "SELECT message_id FROM crowsnest_messages WHERE key = ?", (key,)):
+        try:
+            await channel.get_partial_message(message_id).delete()
+        except discord.NotFound:
+            pass
+        except discord.HTTPException:
+            log.warning("couldn't delete Crow's Nest DM %s (%s)", message_id, key)
+            continue
+        _forget(settings, message_id)
+
+
+async def _tidy_batch(channel, settings, batch: str) -> None:
+    """A scan's header and "+K more" line, once no match under them waits on a decision."""
+    if channel is None or _q(settings, "SELECT 1 FROM crowsnest_messages WHERE batch = ? AND done = 0 LIMIT 1",
+                             (batch,)):
+        return
+    await _delete(channel, settings, batch)
+
+
+async def _match_messages(channel, settings, uid: str) -> list:
+    """The match DM(s) for a job: recorded ones, else (sent before recording
+    began) the recent DM still carrying this job's Apply button."""
+    found = []
+    for (message_id,) in _q(settings, "SELECT DISTINCT message_id FROM crowsnest_messages WHERE key = ?",
+                            (f"job:{uid}",)):
+        try:
+            found.append(await channel.fetch_message(message_id))
+        except discord.NotFound:
+            _forget(settings, message_id)
+    if found or not hasattr(channel, "history"):
+        return found
+    want = f"cn:apply:{uid}"[:100]
+    async for msg in channel.history(limit=HISTORY):
+        if any(getattr(c, "custom_id", None) == want
+               for row in (msg.components or []) for c in getattr(row, "children", [])):
+            return [msg]
+    return []
+
+
+def _record_job(settings, msg, job: dict, batch: str, pos: int) -> None:
+    """A grouped message's job: one row per uid (merged reqs too), its render data on its own."""
+    if getattr(msg, "id", None) is None or getattr(msg, "channel", None) is None:
+        return
+    for uid in [job["uid"], *(job.get("other_uids") or [])]:
+        _q(settings, "INSERT OR IGNORE INTO crowsnest_messages (message_id, channel_id, key, batch, sent_at, item,"
+                     " pos, job) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+           (msg.id, msg.channel.id, f"job:{uid}", batch, db.utcnow(), job["uid"], pos,
+            json.dumps(job) if uid == job["uid"] else None))
+
+
+def _group_items(settings, message_id: int) -> list[tuple[int, dict, str | None]]:
+    """A grouped message's jobs still in it, or [] for any other message."""
+    return [(pos, json.loads(job), status) for pos, job, status in
+            _q(settings, "SELECT pos, job, status FROM crowsnest_messages WHERE message_id = ? AND job IS NOT NULL"
+                         " ORDER BY pos", (message_id,))]
+
+
+async def _refresh_group(channel, settings, message_id: int) -> None:
+    """Re-render a grouped message from state.db; delete it once no job is left."""
+    items = _group_items(settings, message_id)
+    target = channel.get_partial_message(message_id)
+    try:
+        if items:
+            await target.edit(content=render_group(items), view=group_view(items))
+            return
+        await target.delete()
+    except discord.NotFound:
+        pass
+    _forget(settings, message_id)
+
+
+async def _decide_in_group(interaction: discord.Interaction, settings, uid: str, action: str) -> None:
+    """Apply / Skip pressed in a grouped message: only that job's lines change."""
+    msg = interaction.message
+    try:
+        line, ok = await asyncio.to_thread(bridge.decide, uid, action), True
+    except Exception as exc:  # noqa: BLE001 - say it failed rather than leave the button dead
+        log.exception("crowsnest decide(%r, %r) failed", uid, action)
+        line, ok = f"⚠️ Couldn't record that: {exc}", False
+    if ok and action == "skip":
+        batches = _batches_of(settings, [msg.id])
+        _q(settings, "DELETE FROM crowsnest_messages WHERE message_id = ? AND item = ?", (msg.id, uid))
+        await _refresh_group(interaction.channel, settings, msg.id)
+        for batch in batches:
+            await _tidy_batch(interaction.channel, settings, batch)
+        return
+    _q(settings, "UPDATE crowsnest_messages SET status = ? WHERE message_id = ? AND item = ? AND job IS NOT NULL",
+       (f"✅ {line}" if ok else line, msg.id, uid))
+    await _refresh_group(interaction.channel, settings, msg.id)
+
+
+def _base(content: str) -> str:
+    """A match DM without the status lines pressed buttons appended."""
+    lines = []
+    for line in (content or "").splitlines():
+        if line.startswith(_STATUS_MARKS):
+            break
+        lines.append(line)
+    return "\n".join(lines)
+
+
+def _day(iso: str | None = None) -> str:
+    d = date.fromisoformat(iso[:10]) if iso else date.today()
+    return f"{d:%b} {d.day}"
+
+
+async def _mark_applied(dm: _DM, uid: str, line: str, apps: list[int]) -> bool:
+    """Clear the fills' DMs, then edit the match to ``line`` with no buttons.
+    False when there's no match DM to edit (too old, or deleted)."""
+    channel = await dm.channel()
+    if channel is None:
+        return False
+    for app in apps:
+        await _delete(channel, dm.settings, f"app:{app}")
+    edited = []
+    for message_id, item in _q(dm.settings, "SELECT DISTINCT message_id, item FROM crowsnest_messages"
+                                            " WHERE key = ? AND item IS NOT NULL", (f"job:{uid}",)):
+        _q(dm.settings, "UPDATE crowsnest_messages SET done = 1 WHERE message_id = ? AND item = ?", (message_id, item))
+        _q(dm.settings, "UPDATE crowsnest_messages SET status = ? WHERE message_id = ? AND item = ? AND job IS NOT NULL",
+           (line, message_id, item))
+        await _refresh_group(channel, dm.settings, message_id)
+        edited.append(message_id)
+    if edited:
+        for batch in _batches_of(dm.settings, edited):
+            await _tidy_batch(channel, dm.settings, batch)
+        return True
+    for msg in await _match_messages(channel, dm.settings, uid):
+        try:
+            await msg.edit(content=f"{_base(msg.content)}\n{line}"[:2000], view=None)
+        except discord.HTTPException:
+            log.warning("couldn't edit the Crow's Nest match DM for %s", uid)
+            continue
+        edited.append(msg.id)
+        _q(dm.settings, "UPDATE crowsnest_messages SET done = 1 WHERE message_id = ?", (msg.id,))
+    for batch in _batches_of(dm.settings, edited):
+        await _tidy_batch(channel, dm.settings, batch)
+    return bool(edited)
+
+
 # ---------------------------------------------------------------- delivery
 
-async def _send_matches(owner, p: dict) -> None:
+async def _send_matches(dm: _DM, p: dict, notice_id) -> None:
     jobs = p.get("jobs", [])
-    await owner.send(f"🔭 **Crow's Nest**: {len(jobs)} new match{'es' if len(jobs) != 1 else ''}")
-    for job in jobs:
-        await owner.send(render(job), view=view_for(job))
+    batch = f"batch:{notice_id}"
+    await dm.send(f"🔭 **Crow's Nest**: {len(jobs)} new match{'es' if len(jobs) != 1 else ''}", keys=(batch,))
+    by_company: dict[str, list[dict]] = {}
+    for job in jobs:                       # best first, so companies come in order of their best match
+        by_company.setdefault(job["company_name"], []).append(job)
+    for company_jobs in by_company.values():
+        if len(company_jobs) >= COMPACT_AT:
+            for start in range(0, len(company_jobs), GROUP_SIZE):
+                items = [(pos, job, None) for pos, job in enumerate(company_jobs[start:start + GROUP_SIZE])]
+                msg = await dm.send(render_group(items), view=group_view(items))
+                for pos, job, _ in items:
+                    _record_job(dm.settings, msg, job, batch, pos)
+            continue
+        for job in company_jobs:
+            uids = [job["uid"], *(job.get("other_uids") or [])]
+            await dm.send(render(job), view=view_for(job), keys=tuple(f"job:{u}" for u in uids), batch=batch)
     more = p.get("more") or {}
     if more:
-        await owner.send("-# " + ", ".join(f"+{k} more at {c}" for c, k in more.items())
-                         + " (held by the weekly limit; `cn held` lists them)")
+        await dm.send("-# " + ", ".join(f"+{k} more at {c}" for c, k in more.items())
+                      + " (held by the weekly limit; `cn held` lists them)", keys=(batch,))
 
 
-async def _send_preview(owner, p: dict) -> None:
+def _app_key(p: dict) -> tuple[str, ...]:
+    return (f"app:{p['application_id']}",) if p.get("application_id") is not None else ()
+
+
+async def _send_preview(dm: _DM, p: dict, notice_id) -> None:
     files = _files(p.get("screenshots"))
     if files:
-        await owner.send(f"📝 **{p['company_name']}**: the filled form", files=files)
+        await dm.send(f"📝 **{p['company_name']}**: the filled form", files=files, keys=_app_key(p))
     parts = render_preview(p)
     for part in parts[:-1]:
-        await owner.send(part)
-    await owner.send(parts[-1], view=preview_view(p))
+        await dm.send(part, keys=_app_key(p))
+    await dm.send(parts[-1], view=preview_view(p), keys=_app_key(p))
 
 
-async def _send_needs_you(owner, p: dict) -> None:
+async def _send_needs_you(dm: _DM, p: dict, notice_id) -> None:
     head = f"🙋 **{p['company_name']}**: {p['title']}\n{p.get('reason', '')}"
-    await owner.send(head[:LIMIT], files=_files((p.get("screenshots") or [])[:2]))
+    await dm.send(head[:LIMIT], files=_files((p.get("screenshots") or [])[:2]), keys=_app_key(p))
     if p.get("after_submit"):
         return   # finish it in the browser tab; the result DM follows
     for q in p.get("questions", []):
-        await owner.send(f"❓ **{q['label']}**"[:LIMIT], view=question_view(p["application_id"], q))
+        await dm.send(f"❓ **{q['label']}**"[:LIMIT], view=question_view(p["application_id"], q), keys=_app_key(p))
 
 
-async def _send_result(owner, p: dict) -> None:
+async def _send_result(dm: _DM, p: dict, notice_id) -> None:
+    """Submitted: the match DM says so and the fill's DMs go. Sent as its own
+    DM only when it failed, or when there's no match DM left to edit."""
+    if p.get("ok") and p.get("uid"):
+        apps = [p["application_id"]] if p.get("application_id") is not None else []
+        if await _mark_applied(dm, p["uid"], f"✅ **Applied** · {_day()} · sent by Crow's Nest", apps):
+            return
     mark = "✅" if p.get("ok") else "⚠️"
-    await owner.send(f"{mark} **{p['company_name']}**: {p['title']}\n{p.get('message', '')}"[:LIMIT],
-                     files=_files([p.get("screenshot")]))
+    await dm.send(f"{mark} **{p['company_name']}**: {p['title']}\n{p.get('message', '')}"[:LIMIT],
+                  files=_files([p.get("screenshot")]))
 
 
-async def _send_board_health(owner, p: dict) -> None:
+async def _send_applied(dm: _DM, p: dict, notice_id) -> None:
+    """Applied by hand (logged from chat, which already said so): only the edit."""
+    if not await _mark_applied(dm, p["uid"], f"✅ **Applied by hand** · {_day(p.get('applied'))}",
+                               list(p.get("application_ids") or [])):
+        log.info("no match DM to mark applied for %s", p["uid"])
+
+
+async def _send_board_health(dm: _DM, p: dict, notice_id) -> None:
     lines = ["🩺 **Crow's Nest boards**"]
     lines += [f"⚠️ **{b['name']}** is down: {b['problem']}" for b in p.get("down", [])]
     lines += [f"✅ **{b['name']}** is back" for b in p.get("recovered", [])]
     for part in _chunks(lines):
-        await owner.send(part)
+        await dm.send(part)
 
 
-async def _send_tracker_status(owner, p: dict) -> None:
+async def _send_tracker_status(dm: _DM, p: dict, notice_id) -> None:
     lines = ["📬 **Application updates**"]
     for u in p.get("updated", []):
         lines.append(f"• **{u['company']}**: {u['role']}: {u.get('old') or '(empty)'} → **{u['new']}**"
@@ -317,24 +636,27 @@ async def _send_tracker_status(owner, p: dict) -> None:
                      "Tell me which row, or to add it."
                      f"\n-# {u.get('subject', '')}")
     for part in _chunks(lines):
-        await owner.send(part)
+        await dm.send(part)
 
 
 SENDERS = {"matches": _send_matches, "preview": _send_preview, "needs_you": _send_needs_you,
-           "result": _send_result, "board_health": _send_board_health, "tracker_status": _send_tracker_status}
+           "result": _send_result, "board_health": _send_board_health, "tracker_status": _send_tracker_status,
+           "applied": _send_applied}
 
 
-async def deliver(owner: discord.abc.Messageable) -> int:
-    """Send every pending notice; mark each delivered once fully sent."""
+async def deliver(owner: discord.abc.Messageable, settings=None) -> int:
+    """Send every pending notice; mark each delivered once fully sent.
+    ``settings`` (its state.db) lets the DM tidy itself; without it nothing is recorded."""
     if bridge is None:
         return 0
+    dm = _DM(owner, settings)
     sent = 0
     for notice in await asyncio.to_thread(bridge.pending_notices):
         send = SENDERS.get(str(notice.kind))
         if send is None:
             log.warning("crowsnest notice %s: unknown kind %r, left pending", notice.id, notice.kind)
             continue
-        await send(owner, notice.payload)
+        await send(dm, notice.payload, notice.id)
         await asyncio.to_thread(bridge.mark_delivered, notice.id)
         sent += 1
         log.info("delivered crowsnest %s notice %s", notice.kind, notice.id)

@@ -20,7 +20,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Iterator
 
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 8
 
 SCHEMA = """
 -- One row per mirrored Notion page. Lets the daily pull skip unchanged pages
@@ -105,6 +105,29 @@ CREATE TABLE IF NOT EXISTS voice_undos (
     reason   TEXT,
     PRIMARY KEY (guild_id, user_id, field)
 );
+
+-- The owner's Crow's Nest DMs, by what each is about (discord_bot/crowsnest.py),
+-- so a decided match can be edited or deleted and a finished fill's previews
+-- and questions cleared. Lose it and old messages just stay as they are.
+CREATE TABLE IF NOT EXISTS crowsnest_messages (
+    message_id INTEGER NOT NULL,
+    channel_id INTEGER NOT NULL,
+    key        TEXT NOT NULL,    -- 'job:<uid>' (a match) | 'app:<id>' (a fill's DMs) | 'batch:<notice id>' (a scan's header)
+    batch      TEXT,             -- a match's 'batch:<notice id>'
+    done       INTEGER NOT NULL DEFAULT 0,   -- a match decided (applied); skipped ones are deleted
+    sent_at    TEXT NOT NULL,
+    -- A grouped match message (several jobs at one company) is re-rendered
+    -- from these: item = the job's uid for all its rows, job = its render
+    -- data (JSON, on the item's own row), pos = its place, status = the line
+    -- under it once decided.
+    item       TEXT,
+    job        TEXT,
+    pos        INTEGER,
+    status     TEXT,
+    PRIMARY KEY (message_id, key)
+);
+CREATE INDEX IF NOT EXISTS idx_crowsnest_messages_key ON crowsnest_messages(key);
+CREATE INDEX IF NOT EXISTS idx_crowsnest_messages_batch ON crowsnest_messages(batch);
 """
 
 
@@ -152,6 +175,11 @@ def _add_missing_columns(conn: sqlite3.Connection) -> None:
     for column in ("segment", "genres", "considered_taste"):
         if column not in have:
             conn.execute(f"ALTER TABLE listings ADD COLUMN {column} TEXT")
+    # v8: grouped Crow's Nest match messages.
+    have = {r[1] for r in conn.execute("PRAGMA table_info(crowsnest_messages)")}
+    for column, kind in (("item", "TEXT"), ("job", "TEXT"), ("pos", "INTEGER"), ("status", "TEXT")):
+        if column not in have:
+            conn.execute(f"ALTER TABLE crowsnest_messages ADD COLUMN {column} {kind}")
 
 
 def _migrate_to_listings(conn: sqlite3.Connection) -> None:
@@ -278,6 +306,7 @@ def reset_digest_marks(conn: sqlite3.Connection) -> dict[str, int]:
 LISTING_DAYS_AFTER = 30      # after the show's date
 DECIDED_WRITES_DAYS = 90
 SURFACED_DAYS = 180          # since last raised; one raised again just counts afresh
+CROWSNEST_MESSAGE_DAYS = 60  # a match still undecided after this is left as it is
 
 
 def prune(conn: sqlite3.Connection, now: datetime | None = None) -> dict[str, int]:
@@ -296,6 +325,8 @@ def prune(conn: sqlite3.Connection, now: datetime | None = None) -> dict[str, in
             "DELETE FROM pending_writes WHERE status != 'pending' AND decided_at < ?",
             (ago(DECIDED_WRITES_DAYS),)).rowcount,
         "surfaced": conn.execute("DELETE FROM surfaced WHERE last_seen < ?", (ago(SURFACED_DAYS),)).rowcount,
+        "crowsnest_messages": conn.execute("DELETE FROM crowsnest_messages WHERE sent_at < ?",
+                                           (ago(CROWSNEST_MESSAGE_DAYS),)).rowcount,
     }
     return {table: n for table, n in removed.items() if n}
 

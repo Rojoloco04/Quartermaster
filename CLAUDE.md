@@ -628,7 +628,7 @@ installed in this venv (`pip install -e <its path>`, never a dependency in
 pyproject: the path and the package are private), the approvals loop
 delivers its notices by day (held-DM rule: nothing before `digest.hour`) and
 relays presses to `crowsnest.bridge`. Not installed: every function is a
-no-op. Six kinds:
+no-op. Seven kinds:
 - **matches**: one DM per job, Apply / Skip / Open.
 - **preview**: the filled form (screenshots, every field and its value),
   Submit / Cancel. Submit is the second yes: Crow's Nest clicks the form's
@@ -642,6 +642,26 @@ no-op. Six kinds:
   once per change.
 - **tracker_status**: the nightly job mail moved tracker rows (an interview,
   a rejection), and the application emails it couldn't place.
+- **applied**: the owner applied by hand and logged it from chat
+  (`tracker_add_from_match`, which also cancels a fill of it still open, so it
+  can't be sent twice); nothing is sent, the match is edited.
+
+The DM tidies itself (the owner's call, 2026-12-17: what stays is the matches
+still waiting and the jobs applied to). Each message is recorded in
+`state.db`'s `crowsnest_messages` by what it's about (`job:<uid>`, one row per
+merged req; `app:<id>`; `batch:<notice id>`). Skip deletes the match. An
+applied job (Submit went through, or by hand) keeps its match, edited to
+"✅ Applied" without buttons, and that fill's screenshots, previews and
+questions are deleted; a successful result isn't sent as its own DM unless
+there's no match left to edit. A scan's header and "+K more" line go once no
+match under them is undecided. A match sent before recording began is found
+by its Apply button in the last 300 DMs. Rows are pruned after 60 days.
+A company with 3+ matches in one scan (`COMPACT_AT`) gets grouped messages
+instead, five jobs each (Discord's five button rows): two lines a job and a
+row of numbered Apply / Skip / Open. Skip takes the job out, Apply and
+applied write a line under it, and the message is re-rendered from the rows
+(`item`, `job`, `pos`, `status`) each time, deleted once empty (owner,
+2026-12-17: the biggest employers flooded the DM).
 
 Buttons and selects are `DynamicItem`s (`crowsnest.DYNAMIC_ITEMS`) keyed in
 `custom_id`, registered in `setup_hook`, so they work across restarts. Only

@@ -296,7 +296,7 @@ class Quartermaster(discord.Client):
             return
         try:
             owner = await self.fetch_user(self.settings.discord_owner_id)
-            await crowsnest.deliver(owner)
+            await crowsnest.deliver(owner, self.settings)
         except Exception:  # noqa: BLE001 - a bad poll must not end the loop
             log.exception("delivering Crow's Nest matches failed")
 

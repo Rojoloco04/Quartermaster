@@ -97,8 +97,8 @@ def test_an_unplaced_email_names_its_role_when_it_has_one():
             self.sent.append(text)
 
     owner = Owner()
-    asyncio.run(crowsnest._send_tracker_status(owner, {"unmatched": [
+    asyncio.run(crowsnest._send_tracker_status(crowsnest._DM(owner), {"unmatched": [
         {"company": "OpenAI", "role": "Software Engineer, Infra", "kind": "received", "why": "not on the tracker"},
-        {"company": "Apple", "role": None, "kind": "rejection", "why": "not on the tracker"}]}))
+        {"company": "Apple", "role": None, "kind": "rejection", "why": "not on the tracker"}]}, 1))
     assert "**OpenAI**: Software Engineer, Infra (received)" in owner.sent[0]
     assert "**Apple** (rejection)" in owner.sent[0]
